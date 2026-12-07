@@ -536,7 +536,7 @@
             </div>
             <div class="p-4 overflow-y-auto flex-grow space-y-3 text-xs font-bold">
                 <div id="require-login-box" class="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2"></div>
-                <p class="text-slate-500 font-normal">כל מי שנכנס לאתר עם Google מופיע כאן. מאשרים אותו ומשייכים לשם שלו בסידור — כך השורה שלו מודגשת אוטומטית.</p>
+                <p class="text-slate-500 font-normal">כל מי שנכנס לאתר עם Google מופיע כאן. מאשרים אותו ומשייכים לשם שלו בסידור — כך השם שלו ימולא אוטומטית ב"הגש בקשה".</p>
                 <div id="users-modal-list" class="space-y-2"></div>
             </div>
         </div>
@@ -1067,18 +1067,13 @@
             updateAdminButtonUI();
         }
 
-        // שוטר שאושר ושויך לשם בסידור — השורה שלו מודגשת והשם ממולא בבקשות (אם לא בחר אחרת במכשיר)
+        // שוטר שאושר ושויך לשם בסידור — השם שלו ממולא ב"הגש בקשה".
+        // הסידור המלא מוצג; הבלטה קבועה רק אם השוטר בחר "שמור קבוע" במכשיר.
         function applyLinkedOfficer() {
             if (linkedOfficerApplied || !linkedOfficer || !officers.includes(linkedOfficer)) return;
             linkedOfficerApplied = true;
             const reqSelect = document.getElementById('req-officer-name');
-            if (reqSelect) reqSelect.value = linkedOfficer;
-            if (localStorage.getItem(SAVED_OFFICER_STORAGE_KEY) || selectedOfficerFilter !== 'ALL') return;
-            selectedOfficerFilter = linkedOfficer;
-            const select = document.getElementById('officer-filter');
-            if (select) select.value = linkedOfficer;
-            updatePinButtonUI();
-            renderSchedule();
+            if (reqSelect && !localStorage.getItem(SAVED_OFFICER_STORAGE_KEY)) reqSelect.value = linkedOfficer;
         }
 
         function copySiteLink() {
