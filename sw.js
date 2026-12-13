@@ -1,6 +1,6 @@
 // Service Worker: מאפשר לפתוח את האתר גם בלי חיבור לאינטרנט.
 // אסטרטגיה: קודם רשת (כדי לקבל תמיד את הגרסה העדכנית), ואם אין רשת — מהמטמון.
-const CACHE = 'work-schedule-v4';
+const CACHE = 'work-schedule-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './tailwind.css', './terms.html', './privacy.html', './accessibility.html'];
 
 self.addEventListener('install', (event) => {
@@ -24,7 +24,8 @@ self.addEventListener('fetch', (event) => {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
     event.respondWith(
-        fetch(req)
+        // דף האתר עצמו: תמיד בודקים מול השרת, כדי שגרסה חדשה תיטען מיד
+        (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req))
             .then(res => {
                 if (res && (res.ok || res.type === 'opaque')) {
                     const copy = res.clone();
