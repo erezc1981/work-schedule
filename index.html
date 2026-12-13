@@ -494,7 +494,7 @@
                 <h3 id="auto-fill-modal-title" class="font-bold text-base flex items-center gap-2">
                     <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i>
                     <span>מילוי אוטומטי של שיבוצים</span>
-                    <span class="text-[10px] font-normal text-slate-300">גרסה 5</span>
+                    <span class="text-[10px] font-normal text-slate-300">גרסה 6</span>
                 </h3>
                 <button onclick="closeAutoFillModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
                     <i class="fa-solid fa-xmark"></i>
@@ -512,7 +512,7 @@
                         <input type="date" id="auto-fill-to" onchange="renderAutoFillRules()" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
                     </div>
                     <div>
-                        <label for="auto-fill-first-sat" class="block text-slate-600 mb-1">שבת ראשונה בטווח:</label>
+                        <label for="auto-fill-first-sat" id="auto-fill-first-label" class="block text-slate-600 mb-1">שבת ראשונה בטווח:</label>
                         <select id="auto-fill-first-sat" class="p-2 bg-slate-50 border border-slate-300 rounded-lg"></select>
                     </div>
                     <button onclick="previewAutoFill()" class="bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded-lg shadow flex items-center gap-1.5">
@@ -2502,12 +2502,13 @@
                 firstSaturday: 'יניב',
                 pool: ['ארז', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
                 coverageExclude: ['בן זיקרי'],
-                notes: ['בן זיקרי: א\' בימים ראשון עד חמישי.']
+                weekendMode: 'saturday', coverageSkipDays: [3],
+                notes: ['בן זיקרי: א\' בימים ראשון עד חמישי.', 'יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.']
             },
             {
                 name: 'מ-4.4.2027',
-                from: new Date(2027, 3, 4), to: new Date(2099, 11, 31),
-                defaultFrom: '2027-04-04', defaultTo: '2027-12-31',
+                from: new Date(2027, 3, 4), to: new Date(2027, 3, 30),
+                defaultFrom: '2027-04-04', defaultTo: '2027-04-30',
                 fixed: [
                     { officer: 'יחיאל', days: [3], value: 'בג' },
                     { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
@@ -2516,7 +2517,22 @@
                 firstSaturday: 'בן זיקרי',
                 pool: ['ארז', 'בן זיקרי', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
                 coverageExclude: [],
-                notes: []
+                weekendMode: 'saturday', coverageSkipDays: [3],
+                notes: ['יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.']
+            },
+            {
+                name: 'מ-1.5.2027',
+                from: new Date(2027, 4, 1), to: new Date(2099, 11, 31),
+                defaultFrom: '2027-05-01', defaultTo: '2027-12-31',
+                fixed: [],
+                // סוף שבוע בזוגות: א' בשישי וב' בשבת, בשבוע שאחרי מתחלפים, ואז הזוג הבא ברשימה
+                weekendMode: 'pairs',
+                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'בן זיקרי', 'ולרי', 'עינב'],
+                firstSaturday: 'יניב',
+                pool: ['ארז', 'בן זיקרי', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+                coverageExclude: [],
+                coverageSkipDays: [],
+                notes: ['יחיאל פרש ב-1.5.2027 ולא משובץ יותר.']
             }
         ];
         function autoFillPeriodFor(from, to) {
@@ -2579,6 +2595,8 @@
             const pool = rules.pool.filter(o => officerList.includes(o));
             const queue = rules.saturdayOrder.filter(o => officerList.includes(o));
             let satIndex = Math.max(0, queue.indexOf(rules.firstSaturday));
+            let weekendIndex = 0;
+            let lastWeekend = null;
             const coverageOfficers = officerList.filter(o => !dailyList.includes(o) && !rules.coverageExclude.includes(o));
 
             // 2. שבוע אחרי שבוע
@@ -2588,31 +2606,52 @@
                 const sat = addDays(sunday, 6);
                 let satOfficer = null;
 
-                // 2א. שבת: שוטר אחד, לפי הסבב הקבוע
-                if (inRange(sat)) {
+                // 2א. סוף שבוע
+                const fri = addDays(sunday, 5);
+                let friOfficer = null;
+                // משבץ שוטר ליום: אם כבר יש מישהו — הוא נחשב; אחרת המיועד, ואם לא פנוי — הבא ברשימה
+                const pickDay = (day, designated, exclude, what) => {
+                    const already = officerList.filter(o => works(o, day));
+                    if (already.length) return already.find(o => pool.includes(o)) || null;
+                    if (!designated) return null;
+                    if (!exclude.includes(designated) && freeFor(designated, day)) { assign(designated, day, rules.fullShift); return designated; }
+                    const start = queue.indexOf(designated) + 1;
+                    const alt = queue.slice(start).concat(queue.slice(0, start)).find(o => o !== designated && !exclude.includes(o) && freeFor(o, day));
+                    warnings.push(`${label(day)}: ${designated} לא פנוי ב${what} שלו` + (alt ? ` — שובץ ${alt} במקומו` : ''));
+                    if (alt) assign(alt, day, rules.fullShift);
+                    return alt || null;
+                };
+                if (rules.weekendMode === 'pairs') {
+                    if (inRange(fri) || inRange(sat)) {
+                        const n = queue.length;
+                        const k = weekendIndex++;
+                        const base = satIndex + 2 * Math.floor(k / 2);
+                        const A = n ? queue[base % n] : null, B = n ? queue[(base + 1) % n] : null;
+                        let [dFri, dSat] = k % 2 === 0 ? [A, B] : [B, A];
+                        // בשבוע השני של הזוג — הפוך ממה שהיה בפועל בשבוע הראשון (גם אם שם הוחלפו)
+                        if (k % 2 === 1 && lastWeekend && lastWeekend.pair === Math.floor(k / 2)) [dFri, dSat] = [lastWeekend.sat || dFri, lastWeekend.fri || dSat];
+                        // אם אחד מבני הזוג לא פנוי ביום שלו אבל פנוי ביום של השני — מחליפים ביניהם
+                        const freeOrOut = (o, d) => !inRange(d) || freeFor(o, d);
+                        if (dFri && dSat && !(freeOrOut(dFri, fri) && freeOrOut(dSat, sat)) && freeOrOut(dSat, fri) && freeOrOut(dFri, sat)) {
+                            warnings.push(`סוף שבוע ${keyOf(fri)}: ${dFri} ו${dSat} הוחלפו בין שישי לשבת בגלל זמינות`);
+                            [dFri, dSat] = [dSat, dFri];
+                        }
+                        if (inRange(fri)) friOfficer = pickDay(fri, dFri, [], 'שישי');
+                        if (inRange(sat)) satOfficer = pickDay(sat, dSat, friOfficer ? [friOfficer] : [], 'שבת');
+                        lastWeekend = { pair: Math.floor(k / 2), fri: inRange(fri) ? friOfficer : dFri, sat: inRange(sat) ? satOfficer : dSat };
+                    }
+                } else if (inRange(sat)) {
                     const designated = queue.length ? queue[satIndex % queue.length] : null;
                     satIndex++;
-                    const already = officerList.filter(o => works(o, sat));
-                    if (already.length) {
-                        satOfficer = already.find(o => pool.includes(o)) || null;
-                    } else if (designated) {
-                        if (freeFor(designated, sat)) satOfficer = designated;
-                        else {
-                            const start = satIndex % queue.length;
-                            const alt = queue.slice(start).concat(queue.slice(0, start)).find(o => o !== designated && freeFor(o, sat));
-                            warnings.push(`${label(sat)}: ${designated} לא פנוי בשבת שלו` + (alt ? ` — שובץ ${alt} במקומו` : ''));
-                            satOfficer = alt || null;
-                        }
-                        if (satOfficer) assign(satOfficer, sat, rules.fullShift);
-                    }
+                    satOfficer = pickDay(sat, designated, [], 'שבת');
                 }
 
-                // 2ב. משמרות ראשון-חמישי: 2 לכל שוטר; מי שעושה שבת — עוד 1, עדיף בשלישי
+                // 2ב. משמרות ראשון-חמישי: 2 לכל שוטר; מי שעושה שישי/שבת — עוד 1 (מי שעושה שבת — עדיף בשלישי)
                 const usable = wd.filter(inRange);
                 const options = {};
                 pool.forEach(o => {
                     const have = wd.filter(d => works(o, d)).length;
-                    const weekly = o === satOfficer ? rules.perWeek - 1 : rules.perWeek;
+                    const weekly = (o === satOfficer || o === friOfficer) ? rules.perWeek - 1 : rules.perWeek;
                     // שבוע חלקי בקצה הטווח: יחסית למספר הימים שבטווח
                     const target = Math.min(weekly, Math.round(weekly * usable.length / 5));
                     const need = Math.max(0, target - have);
@@ -2660,7 +2699,7 @@
                     if (partial + loadCost(load) >= bestScore) return;
                     if (k === names.length) {
                         let score = partial + loadCost(load);
-                        usable.forEach(d => { const i = d.getDay(); if (load[i] === 0 && i !== 3) score += 1000; });
+                        usable.forEach(d => { const i = d.getDay(); if (load[i] === 0 && !(rules.coverageSkipDays || []).includes(i)) score += 1000; });
                         if (score < bestScore) { bestScore = score; best = Object.assign({}, choice); }
                         return;
                     }
@@ -2680,7 +2719,7 @@
                     }
                 }
                 usable.forEach(d => {
-                    if (d.getDay() === 3) return;
+                    if ((rules.coverageSkipDays || []).includes(d.getDay())) return;
                     if (!coverageOfficers.some(o => /[בג]/.test(letters(get(o, d))))) warnings.push(`${label(d)}: אין אף שוטר על ב'/ג'`);
                 });
 
@@ -2689,7 +2728,7 @@
 
             const counts = {};
             [...new Set([...rules.pool, ...rules.saturdayOrder])].filter(o => officerList.includes(o)).forEach(o => {
-                counts[o] = { total: days.filter(d => works(o, d)).length, saturdays: days.filter(d => d.getDay() === 6 && works(o, d)).length };
+                counts[o] = { total: days.filter(d => works(o, d)).length, fridays: days.filter(d => d.getDay() === 5 && works(o, d)).length, saturdays: days.filter(d => d.getDay() === 6 && works(o, d)).length };
             });
             assignments.sort((a, b) => a.weekIdx - b.weekIdx || a.dayIdx - b.dayIdx || a.officer.localeCompare(b.officer));
             return { assignments, warnings, counts };
@@ -2703,16 +2742,18 @@
             const sel = document.getElementById('auto-fill-first-sat');
             const p = from && to ? autoFillPeriodFor(from, to) : null;
             if (!p) {
-                ul.innerHTML = '<li class="text-rose-600">הטווח חוצה שתי תקופות עם כללים שונים (עד 3.4.2027 / מ-4.4.2027). צריך להריץ כל תקופה בנפרד.</li>';
+                ul.innerHTML = '<li class="text-rose-600">הטווח חוצה תקופות עם כללים שונים (עד 3.4.2027 / 4.4–30.4.2027 / מ-1.5.2027). צריך להריץ כל תקופה בנפרד.</li>';
                 sel.innerHTML = '';
                 return null;
             }
             const items = [
                 'ממלא רק תאים ריקים. שיבוץ קיים לא משתנה ולא נדרס.',
                 ...p.notes,
-                'יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.',
-                `שבת (אבג) לפי הסדר: ${p.saturdayOrder.join(', ')}.`,
-                `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שבת — עוד משמרת אחת, עדיף בשלישי; אם לא פנוי בשלישי — ביום אחר.`,
+                ...(p.weekendMode === 'pairs'
+                    ? [`שישי ושבת (אבג, שוטר אחד בכל יום) בזוגות לפי הסדר: ${p.saturdayOrder.join(', ')}. שבוע אחד הראשון בזוג בשישי והשני בשבת, בשבוע שאחרי הם מתחלפים, ואז עוברים לזוג הבא.`,
+                       `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שישי או שבת — עוד משמרת אחת בראשון-חמישי; מי שעושה שבת — עדיף בשלישי.`]
+                    : [`שבת (אבג) לפי הסדר: ${p.saturdayOrder.join(', ')}.`,
+                       `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שבת — עוד משמרת אחת, עדיף בשלישי; אם לא פנוי בשלישי — ביום אחר.`]),
                 'שוטר בחופש בחלק מהשבוע עדיין מקבל 2 משמרות אם יש לו מספיק ימים פנויים.',
                 'אף שוטר לא עובד יום אחרי יום, ומרווחים בין המשמרות ככל האפשר.'
             ];
@@ -2721,6 +2762,7 @@
             sel.innerHTML = p.saturdayOrder.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
             sel.value = p.saturdayOrder.includes(current) && sel.dataset.period === p.name ? current : p.firstSaturday;
             sel.dataset.period = p.name;
+            document.getElementById('auto-fill-first-label').textContent = p.weekendMode === 'pairs' ? 'פותח את הזוג הראשון:' : 'שבת ראשונה בטווח:';
             return p;
         }
 
@@ -2793,7 +2835,7 @@
             }
             const rows = rowsArr.join('');
             const countRows = Object.entries(plan.counts).map(([o, c]) =>
-                `<span class="inline-block bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 ml-1 mb-1">${escapeHtml(o)}: ${c.total} (שבתות: ${c.saturdays})</span>`).join('');
+                `<span class="inline-block bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 ml-1 mb-1">${escapeHtml(o)}: ${c.total} (שישי: ${c.fridays}, שבת: ${c.saturdays})</span>`).join('');
             const warn = plan.warnings.length
                 ? `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-lg p-2 space-y-1">${plan.warnings.map(w => `<p>${escapeHtml(w)}</p>`).join('')}</div>`
                 : '';
