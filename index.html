@@ -494,7 +494,7 @@
                 <h3 id="auto-fill-modal-title" class="font-bold text-base flex items-center gap-2">
                     <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i>
                     <span>מילוי אוטומטי של שיבוצים</span>
-                    <span class="text-[10px] font-normal text-slate-300">גרסה 6</span>
+                    <span class="text-[10px] font-normal text-slate-300">גרסה 7</span>
                 </h3>
                 <button onclick="closeAutoFillModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
                     <i class="fa-solid fa-xmark"></i>
@@ -2483,7 +2483,7 @@
         // ממלא רק תאים ריקים לפי הכללים שכאן. שיבוץ קיים לעולם לא נדרס.
         // כללים לפי תקופה. הטווח שנבחר חייב להיות כולו בתוך תקופה אחת.
         const AUTO_FILL_COMMON = {
-            saturdayPartnerDay: 2,      // מי שעושה שבת — עדיפות לשלישי באותו שבוע
+            saturdayPartnerDay: 2,      // מי שעושה שישי/שבת — עדיפות לשלישי באותו שבוע
             partnerDayPenalty: 50,      // קנס אם המשמרת השנייה שלו לא בשלישי (רק כשאין ברירה)
             perWeek: 2,
             fullShift: 'אבג'
@@ -2684,7 +2684,7 @@
                         const seq = [before, ...[...existing, ...set].sort((a, b) => a - b), after];
                         let cost = 0;
                         for (let i = 1; i < seq.length; i++) { const g = seq[i] - seq[i - 1]; if (g < 4) cost += (4 - g) * 3; }
-                        if (o === satOfficer && !set.includes(rules.saturdayPartnerDay)) cost += rules.partnerDayPenalty;
+                        if ((o === satOfficer || o === friOfficer) && !set.includes(rules.saturdayPartnerDay)) cost += rules.partnerDayPenalty;
                         return { set, cost };
                     }).sort((a, b) => a.cost - b.cost);
                 });
@@ -2712,12 +2712,13 @@
                 };
                 search(0, 0);
                 if (best) names.forEach(o => best[o].forEach(i => assign(o, wd[i], rules.fullShift)));
-                if (satOfficer && pool.includes(satOfficer)) {
+                [[satOfficer, 'שבת'], [friOfficer, 'שישי']].forEach(([o, what]) => {
+                    if (!o || !pool.includes(o)) return;
                     const tue = addDays(sunday, rules.saturdayPartnerDay);
-                    if (inRange(tue) && !works(satOfficer, tue) && wd.some(d => works(satOfficer, d))) {
-                        warnings.push(`${label(tue)}: ${satOfficer} עושה שבת אבל לא פנוי בשלישי — שובץ ביום אחר`);
+                    if (inRange(tue) && !works(o, tue) && wd.some(d => works(o, d))) {
+                        warnings.push(`${label(tue)}: ${o} עושה ${what} אבל לא פנוי בשלישי — שובץ ביום אחר`);
                     }
-                }
+                });
                 usable.forEach(d => {
                     if ((rules.coverageSkipDays || []).includes(d.getDay())) return;
                     if (!coverageOfficers.some(o => /[בג]/.test(letters(get(o, d))))) warnings.push(`${label(d)}: אין אף שוטר על ב'/ג'`);
@@ -2751,7 +2752,7 @@
                 ...p.notes,
                 ...(p.weekendMode === 'pairs'
                     ? [`שישי ושבת (אבג, שוטר אחד בכל יום) בזוגות לפי הסדר: ${p.saturdayOrder.join(', ')}. שבוע אחד הראשון בזוג בשישי והשני בשבת, בשבוע שאחרי הם מתחלפים, ואז עוברים לזוג הבא.`,
-                       `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שישי או שבת — עוד משמרת אחת בראשון-חמישי; מי שעושה שבת — עדיף בשלישי.`]
+                       `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שישי או שבת — עוד משמרת אחת בראשון-חמישי, עדיף בשלישי; אם לא פנוי בשלישי — ביום אחר.`]
                     : [`שבת (אבג) לפי הסדר: ${p.saturdayOrder.join(', ')}.`,
                        `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שבת — עוד משמרת אחת, עדיף בשלישי; אם לא פנוי בשלישי — ביום אחר.`]),
                 'שוטר בחופש בחלק מהשבוע עדיין מקבל 2 משמרות אם יש לו מספיק ימים פנויים.',
