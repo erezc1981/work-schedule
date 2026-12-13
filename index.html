@@ -503,10 +503,9 @@
                 <ul class="text-slate-600 font-normal list-disc pr-5 space-y-1">
                     <li>ממלא רק תאים ריקים. שיבוץ קיים לא משתנה ולא נדרס.</li>
                     <li>בן זיקרי: א' בימים ראשון עד חמישי.</li>
-                    <li>יחיאל: בג ברביעי, אבג בשישי.</li>
+                    <li>יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.</li>
                     <li>שבת (אבג) לפי הסדר: יניב, ירין, יוסף, ארז, ולרי, עינב. מי שעושה שבת עושה גם אבג בשלישי באותו שבוע.</li>
                     <li>כל שאר השוטרים (ארז, ולרי, עינב, יניב, ירין, יוסף): 2 משמרות אבג בשבוע, בין ראשון לחמישי. משמרת קיימת (גם בג) נספרת.</li>
-                    <li>ארז: כמה שפחות בראשון ובשלישי, והכי פחות בחמישי.</li>
                     <li>אף שוטר לא עובד יום אחרי יום, ומרווחים בין המשמרות ככל האפשר.</li>
                 </ul>
                 <div class="flex flex-wrap items-end gap-2">
@@ -2489,7 +2488,7 @@
             fixed: [
                 { officer: 'בן זיקרי', days: [0, 1, 2, 3, 4], value: 'א' },
                 { officer: 'יחיאל', days: [3], value: 'בג' },
-                { officer: 'יחיאל', days: [5], value: 'אבג' }
+                { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
             ],
             // סבב שבתות, בסדר הזה. מי שעושה שבת עושה גם שלישי באותו שבוע.
             saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ולרי', 'עינב'],
@@ -2498,8 +2497,6 @@
             pool: ['ארז', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
             perWeek: 2,
             fullShift: 'אבג',
-            // קנס על ימים לא מועדפים (גבוה יותר = נמנעים יותר)
-            dayPenalty: { 'ארז': { 0: 8, 2: 8, 4: 40 } },
             // שוטרים שהמשמרת שלהם לא נחשבת לכיסוי של שבת
             coverageExclude: ['בן זיקרי']
         };
@@ -2550,13 +2547,16 @@
             days.forEach(d => rules.fixed.forEach(f => {
                 if (!f.days.includes(d.getDay())) return;
                 if (!officerList.includes(f.officer)) { missing.add(f.officer); return; }
-                if (get(f.officer, d) === '') assign(f.officer, d, f.value);
+                if (get(f.officer, d) !== '') return;
+                if (f.onlyIfDayEmpty && officerList.some(o => works(o, d))) return;
+                assign(f.officer, d, f.value);
             }));
             [...rules.saturdayOrder, ...rules.pool].forEach(o => { if (!officerList.includes(o)) missing.add(o); });
             missing.forEach(o => warnings.push(`השוטר "${o}" לא נמצא ברשימת השוטרים, ולכן לא שובץ`));
 
             const pool = rules.pool.filter(o => officerList.includes(o));
             const queue = rules.saturdayOrder.filter(o => officerList.includes(o));
+            let satIndex = 0;
             const coverageOfficers = officerList.filter(o => !dailyList.includes(o) && !rules.coverageExclude.includes(o));
 
             // 2. שבוע אחרי שבוע
@@ -2568,23 +2568,21 @@
 
                 // 2א. שבת לפי הסבב (+ שלישי באותו שבוע)
                 if (inRange(sat)) {
-                    const covering = coverageOfficers.filter(o => /[בג]/.test(letters(get(o, sat))));
-                    if (covering.length) {
-                        satOfficer = covering.find(o => pool.includes(o)) || null;
-                        const i = queue.findIndex(o => covering.includes(o));
-                        if (i >= 0) queue.push(queue.splice(i, 1)[0]);
-                    } else {
-                        const tue = addDays(sunday, rules.saturdayPartnerDay);
-                        const ok = o => freeFor(o, sat);
-                        const tueOk = o => !inRange(tue) || (get(o, tue) !== '' ? works(o, tue) : freeFor(o, tue));
-                        let i = queue.findIndex(o => ok(o) && tueOk(o));
-                        if (i < 0) i = queue.findIndex(ok);
-                        if (i < 0) warnings.push(`${label(sat)}: אף שוטר בסבב השבתות לא פנוי`);
+                    // בשבת רק שוטר אחד. התור מתקדם בכל שבת לפי הסדר הקבוע.
+                    const designated = queue.length ? queue[satIndex % queue.length] : null;
+                    satIndex++;
+                    const already = officerList.filter(o => works(o, sat));
+                    if (already.length) {
+                        satOfficer = already.find(o => pool.includes(o)) || null;
+                    } else if (designated) {
+                        if (freeFor(designated, sat)) satOfficer = designated;
                         else {
-                            satOfficer = queue.splice(i, 1)[0];
-                            queue.push(satOfficer);
-                            assign(satOfficer, sat, rules.fullShift);
+                            const start = satIndex % queue.length;
+                            const alt = queue.slice(start).concat(queue.slice(0, start)).find(o => o !== designated && freeFor(o, sat));
+                            warnings.push(`${label(sat)}: ${designated} לא פנוי בשבת שלו` + (alt ? ` — שובץ ${alt} במקומו` : ''));
+                            satOfficer = alt || null;
                         }
+                        if (satOfficer) assign(satOfficer, sat, rules.fullShift);
                     }
                     if (satOfficer && pool.includes(satOfficer)) {
                         const tue = addDays(sunday, rules.saturdayPartnerDay);
@@ -2640,7 +2638,7 @@
                         let score = 0;
                         names.forEach(o => {
                             const ds = choice[o];
-                            ds.forEach(i => { load[i]++; score += ((rules.dayPenalty[o] || {})[i] || 0); });
+                            ds.forEach(i => { load[i]++; });
                             const all = [...wd.map((d, i) => works(o, d) ? i : null).filter(i => i !== null), ...ds].sort((a, b) => a - b);
                             const seq = [edges[o][0], ...all, edges[o][1]];
                             for (let i = 1; i < seq.length; i++) { const g = seq[i] - seq[i - 1]; if (g < 4) score += (4 - g) * 3; }
