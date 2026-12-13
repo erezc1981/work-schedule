@@ -192,6 +192,10 @@
                         <span>אישור משתמשים</span>
                         <span id="pending-users-count" class="hidden bg-rose-600 text-white rounded-full px-1.5 text-[10px] font-extrabold"></span>
                     </button>
+                    <button onclick="openAutoFillModal()" id="auto-fill-btn" class="hidden bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+                        <span>מילוי אוטומטי</span>
+                    </button>
                     <button onclick="toggleAdminMode()" id="admin-toggle-btn" class="bg-slate-800 hover:bg-slate-700 text-amber-400 text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg border border-amber-500/30 transition flex items-center gap-1.5">
                         <i class="fa-solid fa-lock text-xs" id="admin-icon"></i>
                         <span id="admin-btn-text">כניסה</span>
@@ -479,6 +483,49 @@
                 </div>
             </div>
             <div class="p-5 overflow-y-auto flex-grow space-y-4" id="stats-modal-content">
+            </div>
+        </div>
+    </div>
+
+    <!-- Auto-fill Modal (admins only) -->
+    <div id="auto-fill-modal" role="dialog" aria-modal="true" aria-labelledby="auto-fill-modal-title" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-hidden flex flex-col">
+            <div class="bg-police-navy text-white p-4 flex justify-between items-center">
+                <h3 id="auto-fill-modal-title" class="font-bold text-base flex items-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i>
+                    <span>מילוי אוטומטי של שיבוצים</span>
+                </h3>
+                <button onclick="closeAutoFillModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-grow space-y-3 text-xs font-bold">
+                <ul class="text-slate-600 font-normal list-disc pr-5 space-y-1">
+                    <li>ממלא רק תאים ריקים. שיבוץ קיים לא משתנה ולא נדרס.</li>
+                    <li>ליאור: א' בימים ראשון עד חמישי.</li>
+                    <li>יחיאל: בג ברביעי, אבג בשישי.</li>
+                    <li>שבת (אבג) לפי הסדר: יניב, ירין, יוסף, ארז, ולרי, עינב.</li>
+                    <li>ראשון, שני, שלישי וחמישי: שוטר אחד באבג מתוך ארז, ולרי, עינב, יניב, ירין, יוסף.</li>
+                    <li>אף שוטר לא עובד יום אחרי יום, ומרווחים בין המשמרות ככל האפשר.</li>
+                </ul>
+                <div class="flex flex-wrap items-end gap-2">
+                    <div>
+                        <label for="auto-fill-from" class="block text-slate-600 mb-1">מתאריך:</label>
+                        <input type="date" id="auto-fill-from" value="2027-01-17" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="auto-fill-to" class="block text-slate-600 mb-1">עד תאריך:</label>
+                        <input type="date" id="auto-fill-to" value="2027-04-01" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                    </div>
+                    <button onclick="previewAutoFill()" class="bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded-lg shadow flex items-center gap-1.5">
+                        <i class="fa-solid fa-eye"></i><span>הצג תצוגה מקדימה</span>
+                    </button>
+                </div>
+                <div id="auto-fill-result" class="space-y-3"></div>
+            </div>
+            <div class="p-4 border-t border-slate-200 flex justify-end gap-2 text-xs font-bold">
+                <button onclick="closeAutoFillModal()" class="py-2 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">ביטול</button>
+                <button onclick="applyAutoFill()" id="auto-fill-apply-btn" disabled class="py-2 px-4 rounded-lg bg-police-navy hover:bg-blue-900 text-white shadow disabled:opacity-40">אשר ושמור</button>
             </div>
         </div>
     </div>
@@ -855,7 +902,8 @@
             'request-modal': () => closeRequestModal(),
             'stats-modal': () => closeStatsModal(),
             'officers-modal': () => closeOfficersModal(),
-            'users-modal': () => closeUsersModal()
+            'users-modal': () => closeUsersModal(),
+            'auto-fill-modal': () => closeAutoFillModal()
         };
         let lastFocusBeforeModal = null;
         const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -1318,6 +1366,8 @@
             if (manageBtn) manageBtn.classList.toggle('hidden', !isAdmin);
             const usersBtn = document.getElementById('manage-users-btn');
             if (usersBtn) usersBtn.classList.toggle('hidden', !isAdmin);
+            const autoFillBtn = document.getElementById('auto-fill-btn');
+            if (autoFillBtn) autoFillBtn.classList.toggle('hidden', !isAdmin);
             const signOutTopBtn = document.getElementById('signout-btn');
             if (signOutTopBtn) signOutTopBtn.classList.toggle('hidden', !isAdminUser);
             const who = currentUser ? (currentUser.displayName || currentUser.email) : '';
@@ -2430,6 +2480,228 @@
             writePath(OFFICERS_PATH, officersDraft.map(o => ({ name: o.name, daily: !!o.daily, color: o.color })))
                 .then(ok => { if (ok) closeOfficersModal(); });
         }
+
+        // ---------- מילוי אוטומטי של שיבוצים (מנהלים בלבד) ----------
+        // ממלא רק תאים ריקים לפי הכללים שכאן. שיבוץ קיים לעולם לא נדרס.
+        const AUTO_FILL_RULES = {
+            // שיבוצים קבועים: שוטר, ימים בשבוע (0 = ראשון), ערך
+            fixed: [
+                { officer: 'ליאור', days: [0, 1, 2, 3, 4], value: 'א' },
+                { officer: 'יחיאל', days: [3], value: 'בג' },
+                { officer: 'יחיאל', days: [5], value: 'אבג' }
+            ],
+            // סבב שבתות, בסדר הזה
+            saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ולרי', 'עינב'],
+            // מי ממלא את שאר הימים (ראשון-חמישי) כשאין עדיין מי שמכסה ב' וג'
+            weekdayPool: ['ארז', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+            fullShift: 'אבג',
+            // שוטרים שהמשמרת שלהם לא נחשבת לכיסוי של היום (ליאור עושה רק א')
+            coverageExclude: ['ליאור'],
+            // מרווח (בימים) שמעליו כבר מעדיפים איזון במספר המשמרות על פני מרווח גדול עוד יותר
+            gapCap: 5
+        };
+        const AUTO_FILL_LEAVE_RE = /חופש|מחלה|מילואים|השתלמות|קורס/;
+        const DAY_NAMES_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+        let autoFillPlan = null;
+
+        // פונקציה טהורה: מקבלת את הסידור ומחזירה רשימת שיבוצים חדשים + אזהרות. לא כותבת כלום.
+        function planAutoFill(weeks, officerList, dailyList, fromDate, toDate, rules) {
+            const pad = n => String(n).padStart(2, '0');
+            const keyOf = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+            const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+            const pos = {};
+            weeks.forEach((w, wi) => ((w && w.dates) || []).forEach((ds, di) => { pos[ds] = [wi, di]; }));
+
+            const planned = {};
+            const assignments = [];
+            const warnings = [];
+
+            const get = (off, d) => {
+                const k = keyOf(d);
+                if (planned[off + '|' + k] != null) return planned[off + '|' + k];
+                const at = pos[k];
+                if (!at) return '';
+                const w = weeks[at[0]];
+                const cell = w && w.shifts && w.shifts[off] ? w.shifts[off][at[1]] : '';
+                return cell ? String(cell).trim() : '';
+            };
+            const works = (off, d) => { const v = get(off, d); return !!v && !AUTO_FILL_LEAVE_RE.test(v); };
+            const letters = v => v.split(/\s+/).find(t => /^[אבג]{1,3}$/.test(t)) || '';
+            const coverageOfficers = officerList.filter(o => !dailyList.includes(o) && !rules.coverageExclude.includes(o));
+            const coverage = d => {
+                let all = '';
+                const by = [];
+                coverageOfficers.forEach(o => { const l = letters(get(o, d)); if (l) { all += l; by.push(o); } });
+                return { b: all.includes('ב'), g: all.includes('ג'), any: all.length > 0, by };
+            };
+            const assign = (off, d, value) => {
+                const k = keyOf(d);
+                const at = pos[k];
+                if (!at) { warnings.push(`${k}: השבוע לא קיים בסידור`); return; }
+                planned[off + '|' + k] = value;
+                assignments.push({ officer: off, key: k, weekIdx: at[0], dayIdx: at[1], value });
+            };
+
+            const days = [];
+            for (let d = new Date(fromDate); d <= toDate; d = addDays(d, 1)) days.push(d);
+            const label = d => `${DAY_NAMES_HE[d.getDay()]} ${keyOf(d)}`;
+
+            // 1. שיבוצים קבועים
+            const missing = new Set();
+            days.forEach(d => rules.fixed.forEach(f => {
+                if (!f.days.includes(d.getDay())) return;
+                if (!officerList.includes(f.officer)) { missing.add(f.officer); return; }
+                if (get(f.officer, d) === '') assign(f.officer, d, f.value);
+            }));
+            [...rules.saturdayOrder, ...rules.weekdayPool].forEach(o => { if (!officerList.includes(o)) missing.add(o); });
+            missing.forEach(o => warnings.push(`השוטר "${o}" לא נמצא ברשימת השוטרים, ולכן לא שובץ`));
+
+            // 2. שבתות לפי הסבב
+            const queue = rules.saturdayOrder.filter(o => officerList.includes(o));
+            days.filter(d => d.getDay() === 6).forEach(d => {
+                const c = coverage(d);
+                if (c.b && c.g) {
+                    const i = queue.findIndex(o => c.by.includes(o));
+                    if (i >= 0) queue.push(queue.splice(i, 1)[0]);
+                    return;
+                }
+                if (c.any) { warnings.push(`${label(d)}: יש שיבוץ חלקי — לא שובץ אוטומטית`); return; }
+                const i = queue.findIndex(o => get(o, d) === '' && !works(o, addDays(d, -1)) && !works(o, addDays(d, 1)));
+                if (i < 0) { warnings.push(`${label(d)}: אף שוטר בסבב השבתות לא פנוי`); return; }
+                const o = queue.splice(i, 1)[0];
+                queue.push(o);
+                assign(o, d, rules.fullShift);
+            });
+
+            // 3. שאר הימים: שוטר אחד באבג, בלי יום אחרי יום, עם מרווח מקסימלי
+            const gapBack = (o, d) => { for (let i = 1; i <= 21; i++) if (works(o, addDays(d, -i))) return i; return 21; };
+            const gapFwd = (o, d) => { for (let i = 1; i <= 21; i++) if (works(o, addDays(d, i))) return i; return 21; };
+            const countInRange = o => days.reduce((n, d) => n + (works(o, d) ? 1 : 0), 0);
+            const pool = rules.weekdayPool.filter(o => officerList.includes(o));
+            days.filter(d => d.getDay() !== 6).forEach(d => {
+                const c = coverage(d);
+                if (c.b && c.g) return;
+                if (c.any) { warnings.push(`${label(d)}: יש שיבוץ חלקי — לא שובץ אוטומטית`); return; }
+                const cands = pool
+                    .filter(o => get(o, d) === '' && !works(o, addDays(d, -1)) && !works(o, addDays(d, 1)))
+                    .map((o, order) => {
+                        const back = gapBack(o, d), fwd = gapFwd(o, d);
+                        return { o, order, minGap: Math.min(back, fwd), sumGap: back + fwd, count: countInRange(o) };
+                    })
+                    .sort((a, b) =>
+                        Math.min(b.minGap, rules.gapCap) - Math.min(a.minGap, rules.gapCap) ||
+                        a.count - b.count ||
+                        b.minGap - a.minGap ||
+                        b.sumGap - a.sumGap ||
+                        a.order - b.order);
+                if (cands.length === 0) { warnings.push(`${label(d)}: לא נמצא שוטר פנוי בלי יום אחרי יום`); return; }
+                assign(cands[0].o, d, rules.fullShift);
+            });
+
+            const counts = {};
+            [...new Set([...rules.weekdayPool, ...rules.saturdayOrder])].filter(o => officerList.includes(o)).forEach(o => {
+                counts[o] = { total: countInRange(o), saturdays: days.filter(d => d.getDay() === 6 && works(o, d)).length };
+            });
+            assignments.sort((a, b) => a.weekIdx - b.weekIdx || a.dayIdx - b.dayIdx);
+            return { assignments, warnings, counts };
+        }
+
+        function parseDateInput(v) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+            return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+        }
+
+        function openAutoFillModal() {
+            if (!isAdmin) return;
+            autoFillPlan = null;
+            document.getElementById('auto-fill-result').innerHTML = '';
+            document.getElementById('auto-fill-apply-btn').disabled = true;
+            document.getElementById('auto-fill-modal').classList.remove('hidden');
+        }
+
+        function closeAutoFillModal() {
+            document.getElementById('auto-fill-modal').classList.add('hidden');
+        }
+
+        function previewAutoFill() {
+            if (!isAdmin) return;
+            const from = parseDateInput(document.getElementById('auto-fill-from').value);
+            const to = parseDateInput(document.getElementById('auto-fill-to').value);
+            const box = document.getElementById('auto-fill-result');
+            const applyBtn = document.getElementById('auto-fill-apply-btn');
+            applyBtn.disabled = true;
+            autoFillPlan = null;
+            if (!from || !to || to < from || (to - from) / 86400000 > 400) {
+                box.innerHTML = '<p class="text-rose-600">טווח תאריכים לא תקין.</p>';
+                return;
+            }
+            // לוודא שקיימים שבועות (בזיכרון) עד יום אחרי סוף הטווח
+            const after = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
+            while (!scheduleData.length || ddmmyyyyToDate(scheduleData[scheduleData.length - 1].dates[6]) < after) {
+                ensureWeekIndex(scheduleData.length);
+            }
+            const plan = planAutoFill(scheduleData, officers, dailyShiftOfficers, from, to, AUTO_FILL_RULES);
+            autoFillPlan = plan;
+
+            const byDay = {};
+            plan.assignments.forEach(a => { (byDay[a.key] = byDay[a.key] || []).push(a); });
+            const rows = Object.keys(byDay).map(k => {
+                const d = ddmmyyyyToDate(k);
+                const chips = byDay[k].map(a => `<span class="inline-block bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 ml-1 mb-1">${escapeHtml(a.officer)}: ${escapeHtml(a.value)}</span>`).join('');
+                return `<tr class="border-b border-slate-100 ${d.getDay() === 6 ? 'bg-amber-50' : ''}"><td class="p-1.5 whitespace-nowrap">${DAY_NAMES_HE[d.getDay()]} ${escapeHtml(k)}</td><td class="p-1.5">${chips}</td></tr>`;
+            }).join('');
+            const countRows = Object.entries(plan.counts).map(([o, c]) =>
+                `<span class="inline-block bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 ml-1 mb-1">${escapeHtml(o)}: ${c.total} (שבתות: ${c.saturdays})</span>`).join('');
+            const warn = plan.warnings.length
+                ? `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-lg p-2 space-y-1">${plan.warnings.map(w => `<p>${escapeHtml(w)}</p>`).join('')}</div>`
+                : '';
+            box.innerHTML = `
+                <p class="text-slate-700">${plan.assignments.length} שיבוצים חדשים. תאים שכבר מלאים לא ישתנו.</p>
+                ${warn}
+                <div><p class="text-slate-600 mb-1">סה"כ משמרות בטווח לכל שוטר (כולל קיימות):</p>${countRows}</div>
+                <table class="w-full text-right"><thead><tr class="text-slate-500 border-b border-slate-200"><th scope="col" class="p-1.5">תאריך</th><th scope="col" class="p-1.5">שיבוצים חדשים</th></tr></thead><tbody>${rows}</tbody></table>`;
+            applyBtn.disabled = plan.assignments.length === 0;
+        }
+
+        function applyAutoFill() {
+            if (!isAdmin || !autoFillPlan || autoFillPlan.assignments.length === 0) return;
+            const current = (a) => {
+                const w = scheduleData[a.weekIdx];
+                const cell = w && w.shifts && w.shifts[a.officer] ? w.shifts[a.officer][a.dayIdx] : '';
+                return cell ? String(cell).trim() : '';
+            };
+            // בדיקה חוזרת מול הנתונים העדכניים: אם מישהו מילא תא בינתיים — לא נוגעים בו
+            const todo = autoFillPlan.assignments.filter(a => current(a) === '');
+            const skipped = autoFillPlan.assignments.length - todo.length;
+            if (todo.length === 0) { alert('כל התאים כבר מלאים. לא נשמר דבר.'); return; }
+            if (!confirm(`לשמור ${todo.length} שיבוצים חדשים בסידור?`)) return;
+            const updates = {};
+            todo.forEach(a => { updates[`${SCHEDULE_PATH}/${a.weekIdx}/shifts/${a.officer}/${a.dayIdx}`] = a.value; });
+            const maxIdx = Math.max(...todo.map(a => a.weekIdx));
+            const btn = document.getElementById('auto-fill-apply-btn');
+            btn.disabled = true;
+            materializeWeeksUpTo(maxIdx)
+                .then(() => database.ref().update(updates))
+                .then(() => {
+                    todo.forEach(a => {
+                        const w = scheduleData[a.weekIdx];
+                        if (!w.shifts) w.shifts = {};
+                        if (!w.shifts[a.officer]) w.shifts[a.officer] = ['', '', '', '', '', '', ''];
+                        w.shifts[a.officer][a.dayIdx] = a.value;
+                    });
+                    autoFillPlan = null;
+                    renderSchedule();
+                    closeAutoFillModal();
+                    alert(`נשמרו ${todo.length} שיבוצים.` + (skipped ? `\n${skipped} תאים התמלאו בינתיים ולא שונו.` : ''));
+                })
+                .catch(err => {
+                    console.error('Auto-fill write failed', err);
+                    setSyncStatus('error');
+                    btn.disabled = false;
+                    alert('השמירה נכשלה: ' + (err && err.code === 'PERMISSION_DENIED' ? 'אין הרשאת כתיבה למשתמש זה.' : (err.message || err)));
+                });
+        }
+
 
         function changeWeek(direction) {
             const next = currentWeekIndex + direction;
