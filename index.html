@@ -494,29 +494,26 @@
                 <h3 id="auto-fill-modal-title" class="font-bold text-base flex items-center gap-2">
                     <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i>
                     <span>מילוי אוטומטי של שיבוצים</span>
-                    <span class="text-[10px] font-normal text-slate-300">גרסה 4</span>
+                    <span class="text-[10px] font-normal text-slate-300">גרסה 5</span>
                 </h3>
                 <button onclick="closeAutoFillModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="p-4 overflow-y-auto flex-grow space-y-3 text-xs font-bold">
-                <ul class="text-slate-600 font-normal list-disc pr-5 space-y-1">
-                    <li>ממלא רק תאים ריקים. שיבוץ קיים לא משתנה ולא נדרס.</li>
-                    <li>בן זיקרי: א' בימים ראשון עד חמישי.</li>
-                    <li>יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.</li>
-                    <li>שבת (אבג) לפי הסדר: יניב, ירין, יוסף, ארז, ולרי, עינב. מי שעושה שבת עושה גם אבג בשלישי באותו שבוע.</li>
-                    <li>כל שאר השוטרים (ארז, ולרי, עינב, יניב, ירין, יוסף): 2 משמרות אבג בשבוע, בין ראשון לחמישי. משמרת קיימת (גם בג) נספרת.</li>
-                    <li>אף שוטר לא עובד יום אחרי יום, ומרווחים בין המשמרות ככל האפשר.</li>
-                </ul>
+                <ul id="auto-fill-rules" class="text-slate-600 font-normal list-disc pr-5 space-y-1"></ul>
                 <div class="flex flex-wrap items-end gap-2">
                     <div>
                         <label for="auto-fill-from" class="block text-slate-600 mb-1">מתאריך:</label>
-                        <input type="date" id="auto-fill-from" value="2027-01-17" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                        <input type="date" id="auto-fill-from" onchange="renderAutoFillRules()" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
                     </div>
                     <div>
                         <label for="auto-fill-to" class="block text-slate-600 mb-1">עד תאריך:</label>
-                        <input type="date" id="auto-fill-to" value="2027-04-01" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                        <input type="date" id="auto-fill-to" onchange="renderAutoFillRules()" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="auto-fill-first-sat" class="block text-slate-600 mb-1">שבת ראשונה בטווח:</label>
+                        <select id="auto-fill-first-sat" class="p-2 bg-slate-50 border border-slate-300 rounded-lg"></select>
                     </div>
                     <button onclick="previewAutoFill()" class="bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded-lg shadow flex items-center gap-1.5">
                         <i class="fa-solid fa-eye"></i><span>הצג תצוגה מקדימה</span>
@@ -2484,23 +2481,47 @@
 
         // ---------- מילוי אוטומטי של שיבוצים (מנהלים בלבד) ----------
         // ממלא רק תאים ריקים לפי הכללים שכאן. שיבוץ קיים לעולם לא נדרס.
-        const AUTO_FILL_RULES = {
-            // שיבוצים קבועים: שוטר, ימים בשבוע (0 = ראשון), ערך
-            fixed: [
-                { officer: 'בן זיקרי', days: [0, 1, 2, 3, 4], value: 'א' },
-                { officer: 'יחיאל', days: [3], value: 'בג' },
-                { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
-            ],
-            // סבב שבתות, בסדר הזה. מי שעושה שבת עושה גם שלישי באותו שבוע.
-            saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ולרי', 'עינב'],
-            saturdayPartnerDay: 2,
-            // השוטרים שמקבלים 2 משמרות בשבוע בין ראשון לחמישי
-            pool: ['ארז', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+        // כללים לפי תקופה. הטווח שנבחר חייב להיות כולו בתוך תקופה אחת.
+        const AUTO_FILL_COMMON = {
+            saturdayPartnerDay: 2,      // מי שעושה שבת — עדיפות לשלישי באותו שבוע
+            partnerDayPenalty: 50,      // קנס אם המשמרת השנייה שלו לא בשלישי (רק כשאין ברירה)
             perWeek: 2,
-            fullShift: 'אבג',
-            // שוטרים שהמשמרת שלהם לא נחשבת לכיסוי של שבת
-            coverageExclude: ['בן זיקרי']
+            fullShift: 'אבג'
         };
+        const AUTO_FILL_PERIODS = [
+            {
+                name: 'עד 3.4.2027',
+                from: new Date(2026, 0, 1), to: new Date(2027, 3, 3),
+                defaultFrom: '2027-01-17', defaultTo: '2027-04-01',
+                fixed: [
+                    { officer: 'בן זיקרי', days: [0, 1, 2, 3, 4], value: 'א' },
+                    { officer: 'יחיאל', days: [3], value: 'בג' },
+                    { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
+                ],
+                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ולרי', 'עינב'],
+                firstSaturday: 'יניב',
+                pool: ['ארז', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+                coverageExclude: ['בן זיקרי'],
+                notes: ['בן זיקרי: א\' בימים ראשון עד חמישי.']
+            },
+            {
+                name: 'מ-4.4.2027',
+                from: new Date(2027, 3, 4), to: new Date(2099, 11, 31),
+                defaultFrom: '2027-04-04', defaultTo: '2027-12-31',
+                fixed: [
+                    { officer: 'יחיאל', days: [3], value: 'בג' },
+                    { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
+                ],
+                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'בן זיקרי', 'ולרי', 'עינב'],
+                firstSaturday: 'בן זיקרי',
+                pool: ['ארז', 'בן זיקרי', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+                coverageExclude: [],
+                notes: []
+            }
+        ];
+        function autoFillPeriodFor(from, to) {
+            return AUTO_FILL_PERIODS.find(p => from >= p.from && to <= p.to) || null;
+        }
         const AUTO_FILL_LEAVE_RE = /חופש|מחלה|מילואים|השתלמות|קורס/;
         const DAY_NAMES_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
         let autoFillPlan = null;
@@ -2557,7 +2578,7 @@
 
             const pool = rules.pool.filter(o => officerList.includes(o));
             const queue = rules.saturdayOrder.filter(o => officerList.includes(o));
-            let satIndex = 0;
+            let satIndex = Math.max(0, queue.indexOf(rules.firstSaturday));
             const coverageOfficers = officerList.filter(o => !dailyList.includes(o) && !rules.coverageExclude.includes(o));
 
             // 2. שבוע אחרי שבוע
@@ -2567,9 +2588,8 @@
                 const sat = addDays(sunday, 6);
                 let satOfficer = null;
 
-                // 2א. שבת לפי הסבב (+ שלישי באותו שבוע)
+                // 2א. שבת: שוטר אחד, לפי הסבב הקבוע
                 if (inRange(sat)) {
-                    // בשבת רק שוטר אחד. התור מתקדם בכל שבת לפי הסדר הקבוע.
                     const designated = queue.length ? queue[satIndex % queue.length] : null;
                     satIndex++;
                     const already = officerList.filter(o => works(o, sat));
@@ -2585,73 +2605,80 @@
                         }
                         if (satOfficer) assign(satOfficer, sat, rules.fullShift);
                     }
-                    if (satOfficer && pool.includes(satOfficer)) {
-                        const tue = addDays(sunday, rules.saturdayPartnerDay);
-                        if (inRange(tue) && get(satOfficer, tue) === '') {
-                            if (freeFor(satOfficer, tue)) assign(satOfficer, tue, rules.fullShift);
-                            else warnings.push(`${label(tue)}: ${satOfficer} עושה שבת אבל לא פנוי בשלישי`);
-                        }
-                    }
                 }
 
-                // 2ב. 2 משמרות בשבוע (ראשון-חמישי) לכל שאר השוטרים
+                // 2ב. משמרות ראשון-חמישי: 2 לכל שוטר; מי שעושה שבת — עוד 1, עדיף בשלישי
                 const usable = wd.filter(inRange);
-                const need = {};
                 const options = {};
-                pool.filter(o => o !== satOfficer).forEach(o => {
+                pool.forEach(o => {
                     const have = wd.filter(d => works(o, d)).length;
+                    const weekly = o === satOfficer ? rules.perWeek - 1 : rules.perWeek;
                     // שבוע חלקי בקצה הטווח: יחסית למספר הימים שבטווח
-                    const target = Math.min(rules.perWeek, Math.round(rules.perWeek * usable.length / 5));
-                    need[o] = Math.max(0, target - have);
-                    if (need[o] === 0) return;
+                    const target = Math.min(weekly, Math.round(weekly * usable.length / 5));
+                    const need = Math.max(0, target - have);
+                    if (need === 0) return;
                     const free = usable.filter(d => freeFor(o, d)).map(d => d.getDay());
-                    const sets = [];
-                    const pick = (start, cur) => {
-                        if (cur.length === need[o]) { sets.push(cur.slice()); return; }
-                        for (let i = start; i < free.length; i++) {
-                            if (cur.length && free[i] - cur[cur.length - 1] < 2) continue;
-                            cur.push(free[i]); pick(i + 1, cur); cur.pop();
-                        }
+                    const collect = n => {
+                        const sets = [];
+                        const pick = (start, cur) => {
+                            if (cur.length === n) { sets.push(cur.slice()); return; }
+                            for (let i = start; i < free.length; i++) {
+                                if (cur.length && free[i] - cur[cur.length - 1] < 2) continue;
+                                cur.push(free[i]); pick(i + 1, cur); cur.pop();
+                            }
+                        };
+                        pick(0, []);
+                        return sets;
                     };
-                    pick(0, []);
+                    let sets = collect(need);
                     if (sets.length === 0) {
-                        // אין מספיק ימים — לוקחים כמה שאפשר
-                        for (let n = need[o] - 1; n > 0 && sets.length === 0; n--) {
-                            const keep = need[o]; need[o] = n; pick(0, []); need[o] = keep;
-                        }
-                        warnings.push(`שבוע ${keyOf(sunday)}: ל${o} אין מספיק ימים פנויים ל-${rules.perWeek} משמרות`);
+                        // אין מספיק ימים פנויים (חופש וכו') — משבצים כמה שאפשר
+                        for (let n = need - 1; n > 0 && sets.length === 0; n--) sets = collect(n);
+                        warnings.push(`שבוע ${keyOf(sunday)}: ל${o} אין מספיק ימים פנויים` + (sets.length ? ` — שובץ ל-${sets[0].length} משמרות במקום ${need}` : ' — לא שובץ'));
                     }
-                    options[o] = sets.length ? sets : [[]];
+                    if (sets.length === 0) return;
+                    // עלות קבועה של כל אפשרות: מרווחים + עדיפות לשלישי למי שעושה שבת
+                    const existing = wd.map((d, i) => works(o, d) ? i : null).filter(i => i !== null);
+                    let before = -14; for (let i = 1; i <= 14; i++) if (works(o, addDays(sunday, -i))) { before = -i; break; }
+                    let after = 21; for (let i = 5; i <= 21; i++) if (works(o, addDays(sunday, i))) { after = i; break; }
+                    options[o] = sets.map(set => {
+                        const seq = [before, ...[...existing, ...set].sort((a, b) => a - b), after];
+                        let cost = 0;
+                        for (let i = 1; i < seq.length; i++) { const g = seq[i] - seq[i - 1]; if (g < 4) cost += (4 - g) * 3; }
+                        if (o === satOfficer && !set.includes(rules.saturdayPartnerDay)) cost += rules.partnerDayPenalty;
+                        return { set, cost };
+                    }).sort((a, b) => a.cost - b.cost);
                 });
 
-                const names = Object.keys(options);
+                const names = Object.keys(options).sort((a, b) => options[a].length - options[b].length);
                 const baseLoad = [0, 1, 2, 3, 4].map(i => pool.filter(o => works(o, wd[i])).length);
-                const lastBefore = o => { for (let i = 1; i <= 14; i++) if (works(o, addDays(sunday, -i))) return -i; return -14; };
-                const firstAfter = o => { for (let i = 7; i <= 21; i++) if (works(o, addDays(sunday, i))) return i; return 21; };
-                const edges = {};
-                names.forEach(o => { edges[o] = [lastBefore(o), firstAfter(o)]; });
-
+                const loadCost = load => load.reduce((s, x) => s + x * x * 4, 0);
                 let best = null, bestScore = Infinity;
                 const choice = {};
-                const search = (k) => {
+                const load = baseLoad.slice();
+                const search = (k, partial) => {
+                    if (partial + loadCost(load) >= bestScore) return;
                     if (k === names.length) {
-                        const load = baseLoad.slice();
-                        let score = 0;
-                        names.forEach(o => {
-                            const ds = choice[o];
-                            ds.forEach(i => { load[i]++; });
-                            const all = [...wd.map((d, i) => works(o, d) ? i : null).filter(i => i !== null), ...ds].sort((a, b) => a - b);
-                            const seq = [edges[o][0], ...all, edges[o][1]];
-                            for (let i = 1; i < seq.length; i++) { const g = seq[i] - seq[i - 1]; if (g < 4) score += (4 - g) * 3; }
-                        });
-                        usable.forEach(d => { const i = d.getDay(); if (load[i] === 0 && i !== 3) score += 1000; score += load[i] * load[i] * 4; });
+                        let score = partial + loadCost(load);
+                        usable.forEach(d => { const i = d.getDay(); if (load[i] === 0 && i !== 3) score += 1000; });
                         if (score < bestScore) { bestScore = score; best = Object.assign({}, choice); }
                         return;
                     }
-                    options[names[k]].forEach(set => { choice[names[k]] = set; search(k + 1); });
+                    for (const opt of options[names[k]]) {
+                        choice[names[k]] = opt.set;
+                        opt.set.forEach(i => load[i]++);
+                        search(k + 1, partial + opt.cost);
+                        opt.set.forEach(i => load[i]--);
+                    }
                 };
-                search(0);
+                search(0, 0);
                 if (best) names.forEach(o => best[o].forEach(i => assign(o, wd[i], rules.fullShift)));
+                if (satOfficer && pool.includes(satOfficer)) {
+                    const tue = addDays(sunday, rules.saturdayPartnerDay);
+                    if (inRange(tue) && !works(satOfficer, tue) && wd.some(d => works(satOfficer, d))) {
+                        warnings.push(`${label(tue)}: ${satOfficer} עושה שבת אבל לא פנוי בשלישי — שובץ ביום אחר`);
+                    }
+                }
                 usable.forEach(d => {
                     if (d.getDay() === 3) return;
                     if (!coverageOfficers.some(o => /[בג]/.test(letters(get(o, d))))) warnings.push(`${label(d)}: אין אף שוטר על ב'/ג'`);
@@ -2668,6 +2695,35 @@
             return { assignments, warnings, counts };
         }
 
+        // טקסט הכללים בחלון, לפי התקופה
+        function renderAutoFillRules() {
+            const from = parseDateInput(document.getElementById('auto-fill-from').value);
+            const to = parseDateInput(document.getElementById('auto-fill-to').value);
+            const ul = document.getElementById('auto-fill-rules');
+            const sel = document.getElementById('auto-fill-first-sat');
+            const p = from && to ? autoFillPeriodFor(from, to) : null;
+            if (!p) {
+                ul.innerHTML = '<li class="text-rose-600">הטווח חוצה שתי תקופות עם כללים שונים (עד 3.4.2027 / מ-4.4.2027). צריך להריץ כל תקופה בנפרד.</li>';
+                sel.innerHTML = '';
+                return null;
+            }
+            const items = [
+                'ממלא רק תאים ריקים. שיבוץ קיים לא משתנה ולא נדרס.',
+                ...p.notes,
+                'יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.',
+                `שבת (אבג) לפי הסדר: ${p.saturdayOrder.join(', ')}.`,
+                `כל שוטר (${p.pool.join(', ')}): 2 משמרות אבג בשבוע. מי שעושה שבת — עוד משמרת אחת, עדיף בשלישי; אם לא פנוי בשלישי — ביום אחר.`,
+                'שוטר בחופש בחלק מהשבוע עדיין מקבל 2 משמרות אם יש לו מספיק ימים פנויים.',
+                'אף שוטר לא עובד יום אחרי יום, ומרווחים בין המשמרות ככל האפשר.'
+            ];
+            ul.innerHTML = items.map(t => `<li>${escapeHtml(t)}</li>`).join('');
+            const current = sel.value;
+            sel.innerHTML = p.saturdayOrder.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+            sel.value = p.saturdayOrder.includes(current) && sel.dataset.period === p.name ? current : p.firstSaturday;
+            sel.dataset.period = p.name;
+            return p;
+        }
+
         function parseDateInput(v) {
             const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
             return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
@@ -2678,6 +2734,10 @@
             autoFillPlan = null;
             document.getElementById('auto-fill-result').innerHTML = '';
             document.getElementById('auto-fill-apply-btn').disabled = true;
+            const latest = AUTO_FILL_PERIODS[AUTO_FILL_PERIODS.length - 1];
+            document.getElementById('auto-fill-from').value = latest.defaultFrom;
+            document.getElementById('auto-fill-to').value = latest.defaultTo;
+            renderAutoFillRules();
             document.getElementById('auto-fill-modal').classList.remove('hidden');
         }
 
@@ -2697,12 +2757,18 @@
                 box.innerHTML = '<p class="text-rose-600">טווח תאריכים לא תקין.</p>';
                 return;
             }
+            const period = renderAutoFillRules();
+            if (!period) {
+                box.innerHTML = '<p class="text-rose-600">הטווח חוצה שתי תקופות עם כללים שונים. צריך להריץ כל תקופה בנפרד.</p>';
+                return;
+            }
+            const rules = Object.assign({}, AUTO_FILL_COMMON, period, { firstSaturday: document.getElementById('auto-fill-first-sat').value || period.firstSaturday });
             // לוודא שקיימים שבועות (בזיכרון) עד יום אחרי סוף הטווח
             const after = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
             while (!scheduleData.length || ddmmyyyyToDate(scheduleData[scheduleData.length - 1].dates[6]) < after) {
                 ensureWeekIndex(scheduleData.length);
             }
-            const plan = planAutoFill(scheduleData, officers, dailyShiftOfficers, from, to, AUTO_FILL_RULES);
+            const plan = planAutoFill(scheduleData, officers, dailyShiftOfficers, from, to, rules);
             autoFillPlan = plan;
 
             // תצוגה מלאה: לכל יום — כל מי שעובד בו (קיים באפור, חדש בירוק)
