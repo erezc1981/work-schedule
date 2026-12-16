@@ -137,6 +137,8 @@
         <option value="ח״ש">
         <option value="קורס">
         <option value="מטווח">
+        <option value="יום יחידה">
+        <option value="יום עיון">
         <option value="עבודה מהבית">
         <option value="חו״ל">
     </datalist>
@@ -1892,7 +1894,7 @@
             if (cleanVal === 'א') return pill('bg-emerald-600 text-white shadow', safeVal);
             if (isVacation(cleanVal)) return pill('bg-amber-200 text-amber-900 border border-amber-400 shadow-sm', safeVal);
             if (cleanVal.includes('מחלה')) return pill('bg-rose-600 text-white shadow', safeVal);
-            if (['אילת', 'כנס', 'מטווח', 'קורס', 'חו״ל'].some(k => cleanVal.includes(k))) return pill('bg-purple-600 text-white shadow', safeVal);
+            if (['אילת', 'כנס', 'מטווח', 'קורס', 'חו״ל', 'יום יחידה', 'יום עיון'].some(k => cleanVal.includes(k))) return pill('bg-purple-600 text-white shadow', safeVal);
 
             return pill('bg-slate-700 text-white shadow', safeVal);
         }
@@ -2586,7 +2588,8 @@
         function autoFillPeriodFor(from, to) {
             return AUTO_FILL_PERIODS.find(p => from >= p.from && to <= p.to) || null;
         }
-        const AUTO_FILL_LEAVE_RE = /חופש|מחלה|מילואים|השתלמות|קורס/;
+        // ימים שתופסים את היום אבל אינם משמרת: לא נספרים ב-2 המשמרות ולא חוסמים את היום שלפני/אחרי
+        const AUTO_FILL_LEAVE_RE = /חופש|מחלה|מילואים|השתלמות|קורס|יום יחידה|יום עיון/;
         const DAY_NAMES_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
         let autoFillPlan = null;
 
