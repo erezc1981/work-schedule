@@ -2248,12 +2248,15 @@
 
                         const { clean: cleanShift, hasCar, hasHToran } = parseShift(s);
                         let hours = 0;
+                        const shiftTok = cleanShift.split(/\s+/).find(t => /^[אבג]{1,3}$/.test(t)) || '';
+                        const isUnitDay = /יום יחידה|יום עיון/.test(cleanShift);
                         if (dailyShiftOfficers.includes(o)) {
-                            if (['א', 'ב', 'ג', 'אב', 'בג', 'אבג', 'יומי'].includes(cleanShift) || cleanShift.includes('מהבית')) hours = 9;
+                            if (['א', 'ב', 'ג', 'אב', 'בג', 'אבג', 'יומי'].includes(cleanShift) || cleanShift.includes('מהבית') || isUnitDay) hours = 9;
                         } else {
-                            if (cleanShift === 'אבג') hours = 24;
-                            else if (cleanShift === 'אב' || cleanShift === 'בג') hours = 16;
-                            else if (cleanShift === 'א' || cleanShift === 'ב' || cleanShift === 'ג') hours = 8;
+                            if (shiftTok.length === 3) hours = 24;
+                            else if (shiftTok.length === 2) hours = 16;
+                            else if (shiftTok.length === 1) hours = 8;
+                            if (isUnitDay) hours += 9;
                         }
 
                         const hasVac = isVacation(cleanShift);
@@ -2589,7 +2592,17 @@
             return AUTO_FILL_PERIODS.find(p => from >= p.from && to <= p.to) || null;
         }
         // ימים שתופסים את היום אבל אינם משמרת: לא נספרים ב-2 המשמרות ולא חוסמים את היום שלפני/אחרי
-        const AUTO_FILL_LEAVE_RE = /חופש|מחלה|מילואים|השתלמות|קורס|יום יחידה|יום עיון/;
+        const AUTO_FILL_LEAVE_RE = /חופש|מחלה|מילואים|השתלמות|קורס/;
+        // יום יחידה / יום עיון = משמרת של 9 שעות, כמו משמרת בודדת (א / ב / ג)
+        const UNIT_DAY_RE = /יום יחידה|יום עיון/;
+        // כמה "משמרות אבג" שווה תא: אבג = 1, אב/בג = 2/3, א/ב/ג או יום יחידה/עיון = 1/3 (אב + יום יחידה = 1)
+        function shiftUnits(v) {
+            const text = String(v || '');
+            if (!text.trim() || AUTO_FILL_LEAVE_RE.test(text)) return 0;
+            const tok = text.split(/\s+/).find(t => /^[אבג]{1,3}$/.test(t)) || '';
+            const units = tok.length / 3 + (UNIT_DAY_RE.test(text) ? 1 / 3 : 0);
+            return units > 0 ? units : 1 / 3; // עבודה אחרת (מטווח, כנס...) — כמו יום של 9 שעות
+        }
         const DAY_NAMES_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
         let autoFillPlan = null;
 
@@ -2701,11 +2714,11 @@
                 const usable = wd.filter(inRange);
                 const options = {};
                 pool.forEach(o => {
-                    const have = wd.filter(d => works(o, d)).length;
+                    const have = wd.reduce((n, d) => n + shiftUnits(get(o, d)), 0);
                     const weekly = (o === satOfficer || o === friOfficer) ? rules.perWeek - 1 : rules.perWeek;
                     // שבוע חלקי בקצה הטווח: יחסית למספר הימים שבטווח
                     const target = Math.min(weekly, Math.round(weekly * usable.length / 5));
-                    const need = Math.max(0, target - have);
+                    const need = Math.max(0, Math.round(target - have));
                     if (need === 0) return;
                     const free = usable.filter(d => freeFor(o, d)).map(d => d.getDay());
                     const collect = n => {
@@ -2766,7 +2779,7 @@
                 [[satOfficer, 'שבת'], [friOfficer, 'שישי']].forEach(([o, what]) => {
                     if (!o || !pool.includes(o)) return;
                     const tue = addDays(sunday, rules.saturdayPartnerDay);
-                    if (inRange(tue) && !works(o, tue) && wd.some(d => works(o, d))) {
+                    if (inRange(tue) && !works(o, tue) && wd.some(d => planned[o + '|' + keyOf(d)] != null)) {
                         warnings.push(`${label(tue)}: ${o} עושה ${what} אבל לא פנוי בשלישי — שובץ ביום אחר`);
                     }
                 });
