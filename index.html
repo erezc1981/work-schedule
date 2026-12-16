@@ -192,6 +192,10 @@
                         <span>אישור משתמשים</span>
                         <span id="pending-users-count" class="hidden bg-rose-600 text-white rounded-full px-1.5 text-[10px] font-extrabold"></span>
                     </button>
+                    <button onclick="openClearModal()" id="clear-shifts-btn" class="hidden bg-rose-100 hover:bg-rose-200 text-rose-900 text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-eraser text-xs"></i>
+                        <span>ניקוי שיבוצים</span>
+                    </button>
                     <button onclick="openAutoFillModal()" id="auto-fill-btn" class="hidden bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
                         <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
                         <span>מילוי אוטומטי</span>
@@ -483,6 +487,47 @@
                 </div>
             </div>
             <div class="p-5 overflow-y-auto flex-grow space-y-4" id="stats-modal-content">
+            </div>
+        </div>
+    </div>
+
+    <!-- Clear Shifts Modal (admins only) -->
+    <div id="clear-modal" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-hidden flex flex-col">
+            <div class="bg-rose-800 text-white p-4 flex justify-between items-center">
+                <h3 id="clear-modal-title" class="font-bold text-base flex items-center gap-2">
+                    <i class="fa-solid fa-eraser text-amber-300"></i>
+                    <span>ניקוי שיבוצים מהטבלה</span>
+                </h3>
+                <button onclick="closeClearModal()" aria-label="סגור חלון" class="text-white hover:text-amber-300 text-lg p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-grow space-y-3 text-xs font-bold">
+                <p class="text-slate-600 font-normal">מוחק את כל השיבוצים של השוטרים שנבחרו בטווח התאריכים (כולל חופשות וכל טקסט אחר בתאים). ההערות של השבוע לא נמחקות. לפני המחיקה יורד למכשיר קובץ גיבוי עם כל מה שנמחק.</p>
+                <div class="flex flex-wrap items-end gap-2">
+                    <div>
+                        <label for="clear-from" class="block text-slate-600 mb-1">מתאריך:</label>
+                        <input type="date" id="clear-from" onchange="previewClear()" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="clear-to" class="block text-slate-600 mb-1">עד תאריך:</label>
+                        <input type="date" id="clear-to" onchange="previewClear()" class="p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                    </div>
+                </div>
+                <fieldset class="border border-slate-200 rounded-lg p-2">
+                    <legend class="px-1 text-slate-600">שוטרים:</legend>
+                    <div class="flex gap-2 mb-2">
+                        <button type="button" onclick="setClearOfficers(true)" class="py-1 px-2 rounded bg-slate-100 hover:bg-slate-200">סמן הכל</button>
+                        <button type="button" onclick="setClearOfficers(false)" class="py-1 px-2 rounded bg-slate-100 hover:bg-slate-200">נקה סימון</button>
+                    </div>
+                    <div id="clear-officers" class="flex flex-wrap gap-x-3 gap-y-1"></div>
+                </fieldset>
+                <div id="clear-result" class="text-slate-700"></div>
+            </div>
+            <div class="p-4 border-t border-slate-200 flex justify-end gap-2 text-xs font-bold">
+                <button onclick="closeClearModal()" class="py-2 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">ביטול</button>
+                <button onclick="applyClear()" id="clear-apply-btn" disabled class="py-2 px-4 rounded-lg bg-rose-700 hover:bg-rose-600 text-white shadow disabled:opacity-40">מחק</button>
             </div>
         </div>
     </div>
@@ -901,7 +946,8 @@
             'stats-modal': () => closeStatsModal(),
             'officers-modal': () => closeOfficersModal(),
             'users-modal': () => closeUsersModal(),
-            'auto-fill-modal': () => closeAutoFillModal()
+            'auto-fill-modal': () => closeAutoFillModal(),
+            'clear-modal': () => closeClearModal()
         };
         let lastFocusBeforeModal = null;
         const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -1366,6 +1412,8 @@
             if (usersBtn) usersBtn.classList.toggle('hidden', !isAdmin);
             const autoFillBtn = document.getElementById('auto-fill-btn');
             if (autoFillBtn) autoFillBtn.classList.toggle('hidden', !isAdmin);
+            const clearBtn = document.getElementById('clear-shifts-btn');
+            if (clearBtn) clearBtn.classList.toggle('hidden', !isAdmin);
             const signOutTopBtn = document.getElementById('signout-btn');
             if (signOutTopBtn) signOutTopBtn.classList.toggle('hidden', !isAdminUser);
             const who = currentUser ? (currentUser.displayName || currentUser.email) : '';
@@ -2888,6 +2936,107 @@
                 });
         }
 
+
+        // ---------- ניקוי שיבוצים (מנהלים בלבד) ----------
+        let clearPlan = null;
+
+        function openClearModal() {
+            if (!isAdmin) return;
+            const box = document.getElementById('clear-officers');
+            box.innerHTML = officers.map((o, i) =>
+                `<label class="flex items-center gap-1 font-normal"><input type="checkbox" class="clear-officer-cb" value="${escapeHtml(o)}" checked onchange="previewClear()"> ${escapeHtml(o)}</label>`).join('');
+            const week = scheduleData[currentWeekIndex];
+            const toIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const first = week ? ddmmyyyyToDate(week.dates[0]) : new Date();
+            const last = week ? ddmmyyyyToDate(week.dates[6]) : new Date();
+            if (!document.getElementById('clear-from').value) document.getElementById('clear-from').value = toIso(first);
+            if (!document.getElementById('clear-to').value) document.getElementById('clear-to').value = toIso(last);
+            previewClear();
+            document.getElementById('clear-modal').classList.remove('hidden');
+        }
+
+        function closeClearModal() {
+            document.getElementById('clear-modal').classList.add('hidden');
+        }
+
+        function setClearOfficers(on) {
+            document.querySelectorAll('.clear-officer-cb').forEach(cb => { cb.checked = on; });
+            previewClear();
+        }
+
+        // אוסף את כל התאים המלאים בטווח, לשוטרים שנבחרו
+        function previewClear() {
+            const btn = document.getElementById('clear-apply-btn');
+            const out = document.getElementById('clear-result');
+            btn.disabled = true;
+            clearPlan = null;
+            const from = parseDateInput(document.getElementById('clear-from').value);
+            const to = parseDateInput(document.getElementById('clear-to').value);
+            const chosen = [...document.querySelectorAll('.clear-officer-cb')].filter(cb => cb.checked).map(cb => cb.value);
+            if (!from || !to || to < from) { out.innerHTML = '<p class="text-rose-600">טווח תאריכים לא תקין.</p>'; return; }
+            if (chosen.length === 0) { out.innerHTML = '<p class="text-rose-600">לא נבחרו שוטרים.</p>'; return; }
+            const cells = [];
+            scheduleData.forEach((w, wi) => {
+                if (!w || !w.dates || w._local) return;
+                w.dates.forEach((ds, di) => {
+                    const d = ddmmyyyyToDate(ds);
+                    if (!d || d < from || d > to) return;
+                    chosen.forEach(o => {
+                        const v = w.shifts && w.shifts[o] ? String(w.shifts[o][di] || '').trim() : '';
+                        if (v) cells.push({ weekIdx: wi, dayIdx: di, officer: o, date: ds, value: v });
+                    });
+                });
+            });
+            clearPlan = { cells, from, to };
+            if (cells.length === 0) { out.innerHTML = '<p>אין שיבוצים למחיקה בטווח הזה.</p>'; return; }
+            const per = {};
+            cells.forEach(c => { per[c.officer] = (per[c.officer] || 0) + 1; });
+            out.innerHTML = `<p class="text-rose-700">ימחקו ${cells.length} תאים:</p>` +
+                Object.entries(per).map(([o, n]) => `<span class="inline-block bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5 ml-1 mb-1">${escapeHtml(o)}: ${n}</span>`).join('');
+            btn.disabled = false;
+        }
+
+        function downloadClearBackup(cells) {
+            const blob = new Blob([JSON.stringify({ created: new Date().toISOString(), path: SCHEDULE_PATH, cells }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+            a.download = `גיבוי-שיבוצים-${stamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        }
+
+        function applyClear() {
+            if (!isAdmin || !clearPlan || clearPlan.cells.length === 0) return;
+            const fmt = d => formatDDMMYYYY(d);
+            const answer = prompt(`למחוק ${clearPlan.cells.length} שיבוצים מ-${fmt(clearPlan.from)} עד ${fmt(clearPlan.to)}?\nלא ניתן לבטל (חוץ מקובץ הגיבוי שיורד עכשיו).\n\nכדי לאשר, הקלד: מחק`);
+            if (answer === null) return;
+            if (answer.trim() !== 'מחק') { alert('לא הוקלד "מחק". לא נמחק דבר.'); return; }
+            const cells = clearPlan.cells;
+            downloadClearBackup(cells);
+            const updates = {};
+            cells.forEach(c => { updates[`${SCHEDULE_PATH}/${c.weekIdx}/shifts/${c.officer}/${c.dayIdx}`] = ''; });
+            const btn = document.getElementById('clear-apply-btn');
+            btn.disabled = true;
+            database.ref().update(updates)
+                .then(() => {
+                    cells.forEach(c => {
+                        const w = scheduleData[c.weekIdx];
+                        if (w && w.shifts && w.shifts[c.officer]) w.shifts[c.officer][c.dayIdx] = '';
+                    });
+                    clearPlan = null;
+                    renderSchedule();
+                    closeClearModal();
+                    alert(`נמחקו ${cells.length} שיבוצים. קובץ גיבוי ירד למכשיר.`);
+                })
+                .catch(err => {
+                    console.error('Clear failed', err);
+                    setSyncStatus('error');
+                    btn.disabled = false;
+                    alert('המחיקה נכשלה: ' + (err && err.code === 'PERMISSION_DENIED' ? 'אין הרשאת כתיבה למשתמש זה.' : (err.message || err)));
+                });
+        }
 
         function changeWeek(direction) {
             const next = currentWeekIndex + direction;
