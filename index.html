@@ -2142,8 +2142,16 @@
                     timing = { start: '070000', end: '160000', endDayOffset: 0 };
                     summary = `משמרת יומית (${clean})`;
                 } else if (SHIFT_TIMES[clean]) {
-                    timing = SHIFT_TIMES[clean];
-                    summary = SHIFT_TIMES[clean].label;
+                    const t = SHIFT_TIMES[clean];
+                    summary = t.label;
+                    if (t.endDayOffset) {
+                        // משמרת שנגמרת למחרת (אבג, בג, ג) — אירוע של יום שלם ביום המשמרת בלבד,
+                        // כדי שלא תופיע ביומן על יומיים. השעות כתובות בכותרת.
+                        const hhmm = x => `${x.slice(0, 2)}:${x.slice(2, 4)}`;
+                        summary += ` ${hhmm(t.start)}-${hhmm(t.end)} למחרת`;
+                    } else {
+                        timing = t;
+                    }
                 } else if (isVacation(clean)) {
                     summary = 'יום חופשה';
                 } else if (clean) {
