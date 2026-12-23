@@ -359,12 +359,14 @@
                     <div id="shift-legend" class="flex flex-wrap items-center gap-1 px-1 pt-2 text-[10px]" aria-label="מקרא צבעים"></div>
                 </div>
 
-                <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
-                    <h3 class="font-bold text-sm text-police-navy mb-3 flex items-center gap-2">
-                        <i class="fa-solid fa-comment-dots text-police-gold"></i>
-                        <span>הערות שבועיות ודגשים</span>
+                <div id="notes-card" class="bg-white p-4 sm:p-5 rounded-2xl border-2 border-slate-200 shadow-sm transition">
+                    <h3 class="font-extrabold text-base sm:text-lg text-police-navy mb-1 flex flex-wrap items-center gap-2">
+                        <i class="fa-solid fa-bullhorn text-amber-500"></i>
+                        <span>הודעות חשובות לשבוע</span>
+                        <span id="notes-week-range" class="text-sm font-bold text-slate-500" dir="ltr"></span>
                     </h3>
-                    <textarea id="general-notes" aria-label="הערות שבועיות ודגשים" readonly rows="2" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none resize-none" placeholder="אין הערות מיוחדות לשבוע זה..." onchange="saveNotes()"></textarea>
+                    <p id="notes-admin-hint" class="hidden text-[11px] text-slate-500 mb-2">ההודעה נשמרת לשבוע המוצג בלבד, ומוצגת לכולם רק בשבוע הזה.</p>
+                    <textarea id="general-notes" aria-label="הודעות חשובות לשבוע המוצג" readonly rows="5" maxlength="2000" class="w-full min-h-[8rem] p-3 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl text-sm sm:text-base font-semibold leading-relaxed text-slate-800 focus:outline-none focus:border-amber-400 resize-none" placeholder="אין הודעות מיוחדות לשבוע זה." oninput="autosizeNotes()" onchange="saveNotes()"></textarea>
                 </div>
             </div>
 
@@ -1757,6 +1759,11 @@
             if (nInput) {
                 if (document.activeElement !== nInput) nInput.value = currentData.notes || '';
                 nInput.readOnly = !isAdmin;
+                const range = document.getElementById('notes-week-range');
+                if (range && currentData.dates) range.textContent = `${currentData.dates[0]} - ${currentData.dates[6]}`;
+                const hint = document.getElementById('notes-admin-hint');
+                if (hint) hint.classList.toggle('hidden', !isAdmin);
+                autosizeNotes();
             }
         }
 
@@ -1932,6 +1939,24 @@
 
         function updateShift(officerIdx, dayIndex, val) {
             setShift(officers[officerIdx], dayIndex, String(val).trim());
+        }
+
+        // החלון גדל לפי אורך ההודעה, ומודגש כשיש בו הודעה
+        function autosizeNotes() {
+            const el = document.getElementById('general-notes');
+            const card = document.getElementById('notes-card');
+            if (!el) return;
+            el.style.height = 'auto';
+            el.style.height = el.scrollHeight + 4 + 'px';
+            const has = el.value.trim().length > 0;
+            if (card) {
+                card.classList.toggle('border-amber-400', has);
+                card.classList.toggle('bg-amber-50', has);
+                card.classList.toggle('border-slate-200', !has);
+                card.classList.toggle('bg-white', !has);
+            }
+            el.classList.toggle('bg-white', has);
+            el.classList.toggle('bg-slate-50', !has);
         }
 
         function saveNotes() {
