@@ -593,6 +593,7 @@
             </div>
             <div class="p-4 overflow-y-auto flex-grow space-y-3 text-xs font-bold">
                 <p class="text-slate-500 font-normal">הסרת שוטר מסתירה אותו מהטבלה בלבד — המשמרות הקודמות שלו נשמרות, ויחזרו אם יתווסף שוב באותו שם.</p>
+                <p class="text-slate-500 font-normal">שינוי שם (<i class="fa-solid fa-pen"></i>) מעביר לשם החדש את כל המשמרות של השוטר בכל התקופה, וגם את החיבור לחשבון Google שלו.</p>
                 <div id="officers-modal-list" class="space-y-2"></div>
                 <div class="flex flex-wrap items-end gap-2 border-t border-slate-200 pt-3">
                     <div class="flex-grow min-w-[120px]">
@@ -717,7 +718,7 @@
         const DEFAULT_OFFICERS = [
             { name: 'אמיר', daily: false, color: 'emerald-strong' },
             { name: 'ארז', daily: false, color: 'blue' },
-            { name: 'בן זיקרי', daily: false, color: 'emerald' },
+            { name: 'ליאור', daily: false, color: 'emerald' },
             { name: 'יניב', daily: false, color: 'amber' },
             { name: 'יחיאל', daily: false, color: 'purple' },
             { name: 'ולרי', daily: false, color: 'sky' },
@@ -2514,7 +2515,7 @@
 
         function openOfficersModal() {
             if (!isAdmin) return;
-            officersDraft = officerConfig.map(o => ({ ...o }));
+            officersDraft = officerConfig.map(o => ({ ...o, origName: o.name }));
             renderOfficersDraft();
             document.getElementById('officers-modal').classList.remove('hidden');
         }
@@ -2530,6 +2531,7 @@
             list.innerHTML = officersDraft.map((o, i) => `
                 <div class="flex flex-wrap items-center gap-2 p-2 rounded-xl border border-slate-200 ${COLOR_PALETTE[o.color].row}">
                     <span class="px-2.5 py-1 rounded-lg min-w-[80px] ${COLOR_PALETTE[o.color].nameBg}">${escapeHtml(o.name)}</span>
+                    ${o.origName && o.origName !== o.name ? `<span class="text-[10px] text-blue-700 font-normal">(היה: ${escapeHtml(o.origName)})</span>` : ''}
                     <select aria-label="סוג משמרת של ${escapeHtml(o.name)}" onchange="officersDraft[${i}].daily = this.value === '1'; renderOfficersDraft()" class="p-1.5 bg-white border border-slate-300 rounded-lg">
                         <option value="0" ${o.daily ? '' : 'selected'}>סמב"ץ</option>
                         <option value="1" ${o.daily ? 'selected' : ''}>יומי</option>
@@ -2538,6 +2540,7 @@
                     <div class="flex items-center gap-1 mr-auto">
                         <button onclick="moveOfficerInDraft(${i}, -1)" title="הזז למעלה" aria-label="הזז למעלה: ${escapeHtml(o.name)}" class="p-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg ${i === 0 ? 'opacity-30 pointer-events-none' : ''}"><i class="fa-solid fa-arrow-up"></i></button>
                         <button onclick="moveOfficerInDraft(${i}, 1)" title="הזז למטה" aria-label="הזז למטה: ${escapeHtml(o.name)}" class="p-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg ${i === officersDraft.length - 1 ? 'opacity-30 pointer-events-none' : ''}"><i class="fa-solid fa-arrow-down"></i></button>
+                        <button onclick="renameOfficerInDraft(${i})" title="שנה שם" aria-label="שנה שם: ${escapeHtml(o.name)}" class="p-1.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-300 rounded-lg"><i class="fa-solid fa-pen"></i></button>
                         <button onclick="removeOfficerFromDraft(${i})" title="הסר מהרשימה" aria-label="הסר מהרשימה: ${escapeHtml(o.name)}" class="p-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 rounded-lg"><i class="fa-solid fa-user-minus"></i></button>
                     </div>
                 </div>`).join('');
@@ -2555,6 +2558,39 @@
             renderOfficersDraft();
         }
 
+        function cleanOfficerName(raw) {
+            const name = String(raw || '').trim().replace(/\s+/g, ' ');
+            if (!name) return null;
+            // תווים שאסורים במפתחות של Firebase
+            if (/[.#$\/\[\]]/.test(name)) {
+                alert('השם לא יכול להכיל את התווים:  . # $ / [ ]');
+                return null;
+            }
+            if (name.length > 20) { alert('השם ארוך מדי (עד 20 תווים).'); return null; }
+            return name;
+        }
+
+        // שם שכבר יש לו משמרות שמורות (למשל שוטר שהוסר בעבר) — לא משתמשים בו לשינוי שם, כדי לא לערבב משמרות
+        function nameHasStoredShifts(name) {
+            return scheduleData.some(w => w && !w._local && w.shifts && Array.isArray(w.shifts[name]) && w.shifts[name].some(v => String(v || '').trim()));
+        }
+
+        function renameOfficerInDraft(i) {
+            const o = officersDraft[i];
+            const name = cleanOfficerName(prompt(`שם חדש במקום "${o.name}":`, o.name));
+            if (!name || name === o.name) return;
+            if (officersDraft.some((x, j) => j !== i && (x.name === name || x.origName === name))) {
+                alert('שוטר בשם הזה כבר קיים ברשימה.');
+                return;
+            }
+            if (name !== o.origName && nameHasStoredShifts(name)) {
+                alert(`יש כבר משמרות שמורות בשם "${name}" (כנראה של שוטר שהוסר בעבר). בחר שם אחר.`);
+                return;
+            }
+            o.name = name;
+            renderOfficersDraft();
+        }
+
         function addOfficerToDraft() {
             const input = document.getElementById('new-officer-name');
             const name = input.value.trim().replace(/\s+/g, ' ');
@@ -2564,7 +2600,7 @@
                 alert('השם לא יכול להכיל את התווים:  . # $ / [ ]');
                 return;
             }
-            if (officersDraft.some(o => o.name === name)) {
+            if (officersDraft.some(o => o.name === name || o.origName === name)) {
                 alert('שוטר בשם הזה כבר קיים ברשימה.');
                 return;
             }
@@ -2580,8 +2616,63 @@
                 alert('הרשימה לא יכולה להיות ריקה.');
                 return;
             }
-            writePath(OFFICERS_PATH, officersDraft.map(o => ({ name: o.name, daily: !!o.daily, color: o.color })))
-                .then(ok => { if (ok) closeOfficersModal(); });
+            const list = officersDraft.map(o => ({ name: o.name, daily: !!o.daily, color: o.color }));
+            const renames = officersDraft.filter(o => o.origName && o.origName !== o.name).map(o => ({ from: o.origName, to: o.name }));
+            if (renames.length === 0) {
+                writePath(OFFICERS_PATH, list).then(ok => { if (ok) closeOfficersModal(); });
+                return;
+            }
+            const desc = renames.map(r => `"${r.from}" ← "${r.to}"`).join('\n');
+            if (!confirm(`לשנות שם:\n${desc}\n\nכל המשמרות בכל התקופה, והחיבור לחשבון Google, יעברו לשם החדש.`)) return;
+            applyOfficerRenames(renames, list).then(ok => {
+                if (!ok) return;
+                closeOfficersModal();
+                alert('השם שונה. כל המשמרות עברו לשם החדש.');
+            });
+        }
+
+        // שינוי שם: מעביר את המשמרות בכל השבועות השמורים + קישור צופים, ושומר את הרשימה — בכתיבה אחת
+        function applyOfficerRenames(renames, list) {
+            const updates = { [OFFICERS_PATH]: list };
+            const moves = [];
+            scheduleData.forEach((w, idx) => {
+                if (!w || w._local || !w.shifts) return;
+                renames.forEach(r => {
+                    if (w.shifts[r.from] != null) moves.push({ idx, from: r.from, to: r.to, val: w.shifts[r.from] });
+                });
+            });
+            // קודם מוחקים את השמות הישנים, אחר כך כותבים את החדשים (כך גם החלפה הדדית עובדת)
+            moves.forEach(m => { updates[`${SCHEDULE_PATH}/${m.idx}/shifts/${m.from}`] = null; });
+            moves.forEach(m => { updates[`${SCHEDULE_PATH}/${m.idx}/shifts/${m.to}`] = m.val; });
+            Object.entries(viewersData || {}).forEach(([uid, linked]) => {
+                const r = renames.find(x => x.from === linked);
+                if (r) updates[`viewers/${uid}`] = r.to;
+            });
+            return database.ref().update(updates)
+                .then(() => {
+                    scheduleData.forEach(w => {
+                        if (!w || !w.shifts) return;
+                        const old = {};
+                        renames.forEach(r => { old[r.from] = w.shifts[r.from]; delete w.shifts[r.from]; });
+                        renames.forEach(r => { if (old[r.from] != null) w.shifts[r.to] = old[r.from]; });
+                    });
+                    const pinned = localStorage.getItem(SAVED_OFFICER_STORAGE_KEY);
+                    const pr = renames.find(r => r.from === pinned);
+                    if (pr) localStorage.setItem(SAVED_OFFICER_STORAGE_KEY, pr.to);
+                    if (selectedOfficerFilter) {
+                        const fr = renames.find(r => r.from === selectedOfficerFilter);
+                        if (fr) selectedOfficerFilter = fr.to;
+                    }
+                    applyOfficerConfig(list);
+                    renderSchedule();
+                    return true;
+                })
+                .catch(err => {
+                    console.error('Rename failed', err);
+                    setSyncStatus('error');
+                    alert('שינוי השם נכשל: ' + (err && err.code === 'PERMISSION_DENIED' ? 'אין הרשאת כתיבה למשתמש זה.' : (err.message || err)));
+                    return false;
+                });
         }
 
         // ---------- מילוי אוטומטי של שיבוצים (מנהלים בלבד) ----------
@@ -2599,16 +2690,16 @@
                 from: new Date(2026, 0, 1), to: new Date(2027, 3, 3),
                 defaultFrom: '2027-01-17', defaultTo: '2027-04-01',
                 fixed: [
-                    { officer: 'בן זיקרי', days: [0, 1, 2, 3, 4], value: 'א' },
+                    { officer: 'ליאור', days: [0, 1, 2, 3, 4], value: 'א' },
                     { officer: 'יחיאל', days: [3], value: 'בג' },
                     { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
                 ],
                 saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ולרי', 'עינב'],
                 firstSaturday: 'יניב',
                 pool: ['ארז', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
-                coverageExclude: ['בן זיקרי'],
+                coverageExclude: ['ליאור'],
                 weekendMode: 'saturday', coverageSkipDays: [3],
-                notes: ['בן זיקרי: א\' בימים ראשון עד חמישי.', 'יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.']
+                notes: ['ליאור: א\' בימים ראשון עד חמישי.', 'יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.']
             },
             {
                 name: 'מ-4.4.2027',
@@ -2618,9 +2709,9 @@
                     { officer: 'יחיאל', days: [3], value: 'בג' },
                     { officer: 'יחיאל', days: [5], value: 'אבג', onlyIfDayEmpty: true }
                 ],
-                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'בן זיקרי', 'ולרי', 'עינב'],
-                firstSaturday: 'בן זיקרי',
-                pool: ['ארז', 'בן זיקרי', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ליאור', 'ולרי', 'עינב'],
+                firstSaturday: 'ליאור',
+                pool: ['ארז', 'ליאור', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
                 coverageExclude: [],
                 weekendMode: 'saturday', coverageSkipDays: [3],
                 notes: ['יחיאל: בג ברביעי, אבג בשישי. בשישי ובשבת יש רק שוטר אחד.']
@@ -2632,9 +2723,9 @@
                 fixed: [],
                 // סוף שבוע בזוגות: א' בשישי וב' בשבת, בשבוע שאחרי מתחלפים, ואז הזוג הבא ברשימה
                 weekendMode: 'pairs',
-                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'בן זיקרי', 'ולרי', 'עינב'],
+                saturdayOrder: ['יניב', 'ירין', 'יוסף', 'ארז', 'ליאור', 'ולרי', 'עינב'],
                 firstSaturday: 'יניב',
-                pool: ['ארז', 'בן זיקרי', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
+                pool: ['ארז', 'ליאור', 'ולרי', 'עינב', 'יניב', 'ירין', 'יוסף'],
                 coverageExclude: [],
                 coverageSkipDays: [],
                 notes: ['יחיאל פרש ב-1.5.2027 ולא משובץ יותר.']
