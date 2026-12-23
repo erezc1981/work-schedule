@@ -356,6 +356,7 @@
                             </table>
                         </div>
                     </div>
+                    <div id="shift-legend" class="flex flex-wrap items-center gap-1 px-1 pt-2 text-[10px]" aria-label="מקרא צבעים"></div>
                 </div>
 
                 <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
@@ -993,6 +994,7 @@
         });
 
         document.addEventListener('DOMContentLoaded', () => {
+            renderShiftLegend();
             requireLogin = cacheGet('require_login') === true;
             cachedAccessOk = ['viewer', 'admin'].includes(cacheGet('access'));
             if ((!requireLogin || cachedAccessOk) && loadFromLocalCache()) {
@@ -1887,17 +1889,41 @@
 
             if (!cleanVal) return wrap('');
 
-            if (cleanVal.includes('מהבית')) return pill('bg-teal-600 text-white shadow', 'עבודה מהבית');
-            if (dailyShiftOfficers.includes(officer) && (cleanVal === 'א' || cleanVal === 'יומי')) {
-                return pill('bg-teal-600 text-white shadow', safeVal);
-            }
-            if (cleanVal === 'אבג' || cleanVal === 'אב' || cleanVal === 'בג') return pill('bg-blue-600 text-white shadow', safeVal);
-            if (cleanVal === 'א') return pill('bg-emerald-600 text-white shadow', safeVal);
-            if (isVacation(cleanVal)) return pill('bg-amber-200 text-amber-900 border border-amber-400 shadow-sm', safeVal);
-            if (cleanVal.includes('מחלה')) return pill('bg-rose-600 text-white shadow', safeVal);
-            if (['אילת', 'כנס', 'מטווח', 'קורס', 'חו״ל', 'יום יחידה', 'יום עיון', 'שיעור שבועי'].some(k => cleanVal.includes(k))) return pill('bg-purple-600 text-white shadow', safeVal);
+            const rule = SHIFT_COLOR_RULES.find(r => r.match(cleanVal, officer));
+            if (rule) return pill(rule.cls, rule.text ? escapeHtml(rule.text) : safeVal);
+            return pill(SHIFT_COLOR_OTHER, safeVal);
+        }
 
-            return pill('bg-slate-700 text-white shadow', safeVal);
+        // צבע לכל סוג משמרת / היעדרות. הסדר חשוב: הכלל הראשון שמתאים קובע.
+        const SHIFT_COLOR_OTHER = 'bg-slate-500 text-white shadow';
+        const SHIFT_COLOR_RULES = [
+            { label: 'עבודה מהבית', text: 'עבודה מהבית', cls: 'bg-cyan-100 text-cyan-900 border border-cyan-400 shadow-sm', match: v => v.includes('מהבית') },
+            { label: 'יומי', cls: 'bg-teal-600 text-white shadow', match: (v, o) => v === 'יומי' || (v === 'א' && dailyShiftOfficers.includes(o)) },
+            { label: 'אבג', cls: 'bg-blue-700 text-white shadow', match: v => v === 'אבג' },
+            { label: 'אב', cls: 'bg-sky-500 text-white shadow', match: v => v === 'אב' },
+            { label: 'בג', cls: 'bg-violet-600 text-white shadow', match: v => v === 'בג' },
+            { label: 'א', cls: 'bg-emerald-600 text-white shadow', match: v => v === 'א' },
+            { label: 'ב', cls: 'bg-amber-400 text-amber-950 shadow', match: v => v === 'ב' },
+            { label: 'ג', cls: 'bg-slate-900 text-white shadow', match: v => v === 'ג' },
+            { label: 'חופשה', cls: 'bg-yellow-200 text-yellow-900 border border-yellow-400 shadow-sm', match: v => isVacation(v) },
+            { label: 'מחלה', cls: 'bg-rose-600 text-white shadow', match: v => v.includes('מחלה') },
+            { label: 'חו״ל', cls: 'bg-orange-500 text-white shadow', match: v => /חו״ל|חו"ל/.test(v) },
+            { label: 'קורס', cls: 'bg-purple-700 text-white shadow', match: v => v.includes('קורס') },
+            { label: 'מטווח', cls: 'bg-stone-600 text-white shadow', match: v => v.includes('מטווח') },
+            { label: 'יום יחידה', cls: 'bg-fuchsia-600 text-white shadow', match: v => v.includes('יום יחידה') },
+            { label: 'יום עיון', cls: 'bg-lime-200 text-lime-900 border border-lime-500 shadow-sm', match: v => v.includes('יום עיון') },
+            { label: 'שיעור שבועי', cls: 'bg-pink-200 text-pink-900 border border-pink-400 shadow-sm', match: v => v.includes('שיעור שבועי') },
+            { label: 'כנס / אילת', cls: 'bg-stone-200 text-stone-800 border border-stone-400 shadow-sm', match: v => /כנס|אילת/.test(v) }
+        ];
+
+        function renderShiftLegend() {
+            const box = document.getElementById('shift-legend');
+            if (!box) return;
+            const chip = (cls, text) => `<span class="px-1.5 py-0.5 rounded font-bold ${cls}">${escapeHtml(text)}</span>`;
+            box.innerHTML = '<span class="text-slate-500 font-bold ml-1">מקרא:</span>' +
+                SHIFT_COLOR_RULES.map(r => chip(r.cls, r.label)).join('') +
+                chip('bg-indigo-100 text-indigo-900 border border-indigo-300', 'חוקר תורן') +
+                chip(SHIFT_COLOR_OTHER, 'אחר');
         }
 
         function isVacation(text) {
