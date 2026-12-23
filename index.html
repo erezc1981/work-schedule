@@ -425,7 +425,7 @@
             <div class="bg-police-navy text-white p-4 flex justify-between items-center">
                 <h3 id="request-modal-title" class="font-bold text-base flex items-center gap-2">
                     <i class="fa-solid fa-paper-plane text-amber-400"></i>
-                    <span>הגשת בקשה לרכב / חופשה / ח.תורן / שינוי משמרת</span>
+                    <span>הגשת בקשה לרכב / חופשה / חוקר תורן / שינוי משמרת</span>
                 </h3>
                 <button onclick="closeRequestModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
                     <i class="fa-solid fa-xmark"></i>
@@ -442,7 +442,7 @@
                     <label for="req-type" class="block text-slate-600 mb-1">סוג הבקשה:</label>
                     <select id="req-type" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
                         <option value="בקשה לרכב 🚗">בקשה לרכב 🚗</option>
-                        <option value="בקשת ח.תורן 👮‍♂️">בקשת ח.תורן 👮‍♂️</option>
+                        <option value="בקשת חוקר תורן">בקשת חוקר תורן</option>
                         <option value="בקשת יום חופשה 🏖️">בקשת יום חופשה 🏖️</option>
                         <option value="בקשה לשינוי משמרת 🔄">בקשה לשינוי משמרת 🔄</option>
                     </select>
@@ -1723,9 +1723,9 @@
                                         🚗
                                     </button>
                                     <button onclick="toggleHToranIcon(${officerIdx}, ${day})"
-                                        title="הוסף/הסר ח.תורן" aria-label="הוסף או הסר ח.תורן, ${escapeHtml(officer)} יום ${dayNames[day]}" 
-                                        class="p-1 bg-indigo-200 hover:bg-indigo-300 text-indigo-900 rounded-lg text-xs font-bold transition shadow-sm">
-                                        👮‍♂️
+                                        title="הוסף/הסר חוקר תורן" aria-label="הוסף או הסר חוקר תורן, ${escapeHtml(officer)} יום ${dayNames[day]}" 
+                                        class="p-1 bg-indigo-200 hover:bg-indigo-300 text-indigo-900 rounded-lg text-[10px] font-bold transition shadow-sm whitespace-nowrap">
+                                        תורן
                                     </button>
                                 </div>
                             </td>`;
@@ -1828,19 +1828,19 @@
             document.getElementById('today-command-modal').classList.add('hidden');
         }
 
-        // מפרק ערך משמרת לשלושה חלקים: המשמרת עצמה, האם יש רכב, האם יש ח.תורן
+        // מפרק ערך משמרת לשלושה חלקים: המשמרת עצמה, האם יש רכב, האם יש חוקר תורן (מזהה גם את הסימון הישן "👮‍♂️ ח.תורן")
         const CAR_RE = /🚗|רכב/g;
-        const HTORAN_RE = /👮‍♂️|👮|ח\.תורן|כונן/g;
+        const HTORAN_RE = /חוקר תורן|👮‍♂️|👮|ח\.תורן|כונן/g;
         function parseShift(val) {
             const s = String(val || '');
             const hasCar = /🚗|רכב/.test(s) || /\bcar\b/i.test(s);
-            const hasHToran = /👮|ח\.תורן|כונן/.test(s);
+            const hasHToran = /חוקר תורן|👮|ח\.תורן|כונן/.test(s);
             const clean = s.replace(CAR_RE, '').replace(HTORAN_RE, '').replace(/\s+/g, ' ').trim();
             return { clean, hasCar, hasHToran };
         }
 
         function buildShiftValue(clean, hasCar, hasHToran) {
-            return [clean, hasCar ? '🚗' : '', hasHToran ? '👮‍♂️ ח.תורן' : ''].filter(Boolean).join(' ');
+            return [clean, hasCar ? '🚗' : '', hasHToran ? 'חוקר תורן' : ''].filter(Boolean).join(' ');
         }
 
         function getShiftValue(officer, dayIndex) {
@@ -1880,7 +1880,7 @@
             const safeVal = escapeHtml(cleanVal);
 
             const carBadge = hasCar ? '<span class="text-base inline-block align-middle ml-1" title="כולל רכב">🚗</span>' : '';
-            const hToranBadge = hasHToran ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-[11px] font-extrabold shadow-sm" title="ח.תורן">👮‍♂️ ח.תורן</span>' : '';
+            const hToranBadge = hasHToran ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-[11px] font-extrabold shadow-sm" title="חוקר תורן">חוקר תורן</span>' : '';
             const extraBadges = carBadge + hToranBadge;
             const wrap = (inner) => `<div class="inline-flex flex-wrap items-center justify-center gap-1">${inner}${extraBadges}</div>`;
             const pill = (cls, text) => wrap(`<span class="px-2.5 py-1 rounded-lg font-bold text-xs ${cls}">${text}</span>`);
@@ -2097,12 +2097,12 @@
                 } else if (clean) {
                     summary = clean;
                 } else {
-                    summary = 'ח.תורן';
+                    summary = 'חוקר תורן';
                 }
 
                 const extras = [];
                 if (hasCar) extras.push('רכב 🚗');
-                if (hasHToran && clean) extras.push('ח.תורן 👮‍♂️');
+                if (hasHToran && clean) extras.push('חוקר תורן');
                 if (extras.length > 0) summary += ` (${extras.join(', ')})`;
                 summary += ' - פיקוח טכנולוגי';
 
@@ -2326,8 +2326,8 @@
                                     <span class="text-blue-900 font-black">${stats.monthlyHours} שעות</span>
                                 </div>
                                 <div class="flex justify-between">
-                                    <span>רכב 🚗 / ח.תורן 👮‍♂️:</span>
-                                    <span class="text-indigo-800 font-black">${stats.monthlyCarDays} רכב | ${stats.monthlyHToranDays} ח.תורן</span>
+                                    <span>רכב 🚗 / חוקר תורן:</span>
+                                    <span class="text-indigo-800 font-black">${stats.monthlyCarDays} רכב | ${stats.monthlyHToranDays} חוקר תורן</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span>חופשה / מחלה:</span>
@@ -2341,8 +2341,8 @@
                                     <span class="text-amber-600 font-black">${stats.yearlyVacationDays} ימים</span>
                                 </div>
                                 <div class="flex justify-between">
-                                    <span>ימי רכב (🚗) / ח.תורן (👮‍♂️):</span>
-                                    <span class="text-indigo-700 font-black">${stats.yearlyCarDays} רכב | ${stats.yearlyHToranDays} ח.תורן</span>
+                                    <span>ימי רכב (🚗) / חוקר תורן:</span>
+                                    <span class="text-indigo-700 font-black">${stats.yearlyCarDays} רכב | ${stats.yearlyHToranDays} חוקר תורן</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span>ימי מחלה:</span>
