@@ -183,7 +183,7 @@
                         <i class="fa-brands fa-whatsapp text-xs"></i>
                         <span>שתף סידור ב-WhatsApp</span>
                     </button>
-                    <button onclick="exportShiftsToCalendar()" class="gated-hide bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
+                    <button onclick="openCalendarExportModal()" class="gated-hide bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
                         <i class="fa-solid fa-calendar-plus text-xs"></i>
                         <span>סנכרן ליומן Google</span>
                     </button>
@@ -300,10 +300,6 @@
 
             <!-- Schedule View -->
             <div id="view-schedule" class="gated-hide space-y-4 sm:space-y-6">
-                <div class="flex md:hidden items-center justify-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-800 px-3 py-1.5 rounded-xl text-[11px] font-bold no-print">
-                    <i class="fa-solid fa-arrows-left-right"></i>
-                    <span>החלק ימינה ושמאלה בימים — שמות השוטרים נעולים מימין</span>
-                </div>
 
                 <div id="schedule-capture-area" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-1.5 sm:p-2 overflow-hidden">
                     <div class="schedule-split-wrapper rounded-xl overflow-hidden border border-slate-200">
@@ -640,6 +636,38 @@
             <div class="p-4 border-t border-slate-200 flex justify-end gap-2 text-xs font-bold">
                 <button onclick="closeOfficersModal()" class="py-2 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">ביטול</button>
                 <button onclick="saveOfficersDraft()" class="py-2 px-4 rounded-lg bg-police-navy hover:bg-blue-900 text-white shadow">שמור שינויים</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calendar Export Modal -->
+    <div id="calendar-export-modal" role="dialog" aria-modal="true" aria-labelledby="cal-export-title" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col">
+            <div class="bg-police-navy text-white p-4 flex justify-between items-center">
+                <h3 id="cal-export-title" class="font-bold text-base flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-plus text-amber-400"></i>
+                    <span>סנכרון ליומן</span>
+                </h3>
+                <button onclick="closeCalendarExportModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 space-y-4 text-xs font-bold">
+                <div>
+                    <label for="cal-export-officer" class="block text-slate-600 mb-1">שוטר:</label>
+                    <select id="cal-export-officer" onchange="updateCalendarExportSummary()" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-500"></select>
+                </div>
+                <div>
+                    <p class="text-slate-600 mb-1">טווח:</p>
+                    <div class="flex gap-2" role="group" aria-label="טווח הייצוא">
+                        <button id="cal-range-week" onclick="setCalendarExportRange('week')">שבועי</button>
+                        <button id="cal-range-month" onclick="setCalendarExportRange('month')">חודשי</button>
+                        <button id="cal-range-year" onclick="setCalendarExportRange('year')">שנתי</button>
+                    </div>
+                </div>
+                <p id="cal-export-summary" class="text-sm text-police-navy"></p>
+                <p class="text-slate-500 font-normal leading-relaxed">יורד קובץ יומן. פותחים אותו בטלפון או מייבאים ל-Google Calendar. לפני ייבוא חוזר של אותו טווח, כדאי למחוק את המשמרות הישנות מהיומן כדי שלא יופיעו פעמיים.</p>
+                <button onclick="exportShiftsToCalendar()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-extrabold shadow"><i class="fa-solid fa-download"></i> הורד קובץ ליומן</button>
             </div>
         </div>
     </div>
@@ -1488,6 +1516,8 @@
             if (manageBtn) manageBtn.classList.toggle('hidden', !isAdmin);
             const usersBtn = document.getElementById('manage-users-btn');
             if (usersBtn) usersBtn.classList.toggle('hidden', !isAdmin);
+            const logBtn = document.getElementById('access-log-btn');
+            if (logBtn) logBtn.classList.toggle('hidden', !(isAdmin && isAccessLogOwner));
             const autoFillBtn = document.getElementById('auto-fill-btn');
             if (autoFillBtn) autoFillBtn.classList.toggle('hidden', !isAdmin);
             const clearBtn = document.getElementById('clear-shifts-btn');
@@ -2178,87 +2208,144 @@
             return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
         }
 
+        // ---------- ייצוא ליומן: שבועי / חודשי / שנתי ----------
+        let calendarExportRange = 'week';
+
+        // הטווח לפי מה שמוצג: בתצוגה חודשית — החודש המוצג; אחרת לפי השבוע המוצג
+        function getCalendarExportBounds(range) {
+            const week = scheduleData[currentWeekIndex];
+            let ref = (week && week.dates) ? ddmmyyyyToDate(week.dates[3]) : new Date();
+            if (currentView === 'month' && monthViewDate) ref = new Date(monthViewDate.getFullYear(), monthViewDate.getMonth(), 15);
+            if (currentView === 'day' && dayViewDate) ref = new Date(dayViewDate);
+            if (range === 'week') {
+                let from, to;
+                if (currentView === 'day' && dayViewDate) {
+                    from = new Date(dayViewDate); from.setDate(from.getDate() - from.getDay());
+                } else if (currentView === 'month' && monthViewDate) {
+                    const n = new Date(); from = new Date(n.getFullYear(), n.getMonth(), n.getDate() - n.getDay());
+                } else {
+                    from = ddmmyyyyToDate(week.dates[0]);
+                }
+                to = new Date(from); to.setDate(to.getDate() + 6);
+                return { from, to, label: `שבוע ${formatDDMMYYYY(from)} - ${formatDDMMYYYY(to)}` };
+            }
+            if (range === 'month') {
+                const from = new Date(ref.getFullYear(), ref.getMonth(), 1);
+                const to = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
+                return { from, to, label: `${MONTH_NAMES[from.getMonth()]} ${from.getFullYear()}` };
+            }
+            const from = new Date(ref.getFullYear(), 0, 1);
+            const to = new Date(ref.getFullYear(), 11, 31);
+            return { from, to, label: `שנת ${from.getFullYear()}` };
+        }
+
+        function collectShiftsInRange(officer, from, to) {
+            const out = [];
+            for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+                const v = getShiftOnDate(officer, d);
+                if (v) out.push({ date: new Date(d), value: v });
+            }
+            return out;
+        }
+
+        function openCalendarExportModal() {
+            const sel = document.getElementById('cal-export-officer');
+            sel.innerHTML = officers.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+            const def = (selectedOfficerFilter !== 'ALL' && officers.includes(selectedOfficerFilter)) ? selectedOfficerFilter : getMyOfficer();
+            if (def) sel.value = def;
+            setCalendarExportRange(calendarExportRange);
+            document.getElementById('calendar-export-modal').classList.remove('hidden');
+        }
+        function closeCalendarExportModal() { document.getElementById('calendar-export-modal').classList.add('hidden'); }
+
+        function setCalendarExportRange(range) {
+            calendarExportRange = range;
+            ['week', 'month', 'year'].forEach(r => {
+                const b = document.getElementById(`cal-range-${r}`);
+                if (b) {
+                    b.className = `flex-1 py-2.5 px-3 rounded-xl border text-sm font-extrabold transition ${r === range ? 'bg-indigo-600 text-white border-indigo-600 shadow' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`;
+                    b.setAttribute('aria-pressed', r === range ? 'true' : 'false');
+                }
+            });
+            updateCalendarExportSummary();
+        }
+
+        function updateCalendarExportSummary() {
+            const officer = document.getElementById('cal-export-officer').value;
+            const { from, to, label } = getCalendarExportBounds(calendarExportRange);
+            const items = officer ? collectShiftsInRange(officer, from, to) : [];
+            const count = items.filter(it => { const p = parseShift(it.value); return p.clean || p.hasHToran; }).length;
+            document.getElementById('cal-export-summary').textContent = `${label}: ${count} אירועים ליומן`;
+        }
+
+        function buildCalendarEvent(officer, date, value, dtStamp) {
+            const { clean, hasCar, hasHToran } = parseShift(value);
+            if (!clean && !hasHToran) return null;
+            const dayStr = dateToIcs(date);
+            const nextDay = new Date(date);
+            nextDay.setDate(nextDay.getDate() + 1);
+            const nextDayStr = dateToIcs(nextDay);
+
+            let summary;
+            let timing = null; // null = אירוע של יום שלם
+            if (dailyShiftOfficers.includes(officer) && clean && !isVacation(clean) && !clean.includes('מחלה')) {
+                timing = { start: '070000', end: '160000', endDayOffset: 0 };
+                summary = `משמרת יומית (${clean})`;
+            } else if (SHIFT_TIMES[clean]) {
+                const t = SHIFT_TIMES[clean];
+                summary = t.label;
+                if (t.endDayOffset) {
+                    // משמרת שנגמרת למחרת (אבג, בג, ג) — אירוע של יום שלם ביום המשמרת בלבד,
+                    // כדי שלא תופיע ביומן על יומיים. השעות כתובות בכותרת.
+                    const hhmm = x => `${x.slice(0, 2)}:${x.slice(2, 4)}`;
+                    summary += ` ${hhmm(t.start)}-${hhmm(t.end)} למחרת`;
+                } else {
+                    timing = t;
+                }
+            } else if (isVacation(clean)) {
+                summary = 'יום חופשה';
+            } else if (clean) {
+                summary = clean;
+            } else {
+                summary = 'חוקר תורן';
+            }
+
+            const extras = [];
+            if (hasCar) extras.push('רכב 🚗');
+            if (hasHToran && clean) extras.push('חוקר תורן');
+            if (extras.length > 0) summary += ` (${extras.join(', ')})`;
+            summary += ' - פיקוח טכנולוגי';
+
+            const lines = [
+                'BEGIN:VEVENT',
+                `UID:${dayStr}-${encodeURIComponent(officer)}@work-schedule`,
+                `DTSTAMP:${dtStamp}`,
+                `SUMMARY:${icsEscape(summary)}`
+            ];
+            if (timing) {
+                lines.push(`DTSTART:${dayStr}T${timing.start}`);
+                lines.push(`DTEND:${timing.endDayOffset ? nextDayStr : dayStr}T${timing.end}`);
+            } else {
+                lines.push(`DTSTART;VALUE=DATE:${dayStr}`);
+                lines.push(`DTEND;VALUE=DATE:${nextDayStr}`);
+            }
+            lines.push(`DESCRIPTION:${icsEscape(`סידור עבודה פיקוח טכנולוגי - ${officer}`)}`);
+            lines.push('END:VEVENT');
+            return lines.join('\r\n');
+        }
+
         function exportShiftsToCalendar() {
-            let targetOfficer = selectedOfficerFilter;
-            if (targetOfficer === 'ALL') {
-                const saved = localStorage.getItem(SAVED_OFFICER_STORAGE_KEY) || '';
-                targetOfficer = prompt('הכנס את שם השוטר שעבורו תרצה לייצא את המשמרות ליומן:', saved);
-                if (!targetOfficer) return;
-                targetOfficer = targetOfficer.trim();
-            }
-
-            const weekData = scheduleData[currentWeekIndex];
-            if (!weekData || !weekData.dates || !weekData.shifts[targetOfficer]) {
-                alert(`לא נמצאו משמרות עבור ${targetOfficer} בשבוע המוצג.`);
-                return;
-            }
-
+            const officer = document.getElementById('cal-export-officer').value;
+            if (!officer) return;
+            const { from, to, label } = getCalendarExportBounds(calendarExportRange);
             const now = new Date();
             const dtStamp = `${dateToIcs(now)}T${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}00`;
-            const events = [];
-
-            weekData.shifts[targetOfficer].forEach((s, idx) => {
-                if (!s) return;
-                const { clean, hasCar, hasHToran } = parseShift(s);
-                if (!clean && !hasHToran) return;
-
-                const date = ddmmyyyyToDate(weekData.dates[idx]);
-                if (!date) return;
-                const dayStr = dateToIcs(date);
-                const nextDay = new Date(date);
-                nextDay.setDate(nextDay.getDate() + 1);
-                const nextDayStr = dateToIcs(nextDay);
-
-                let summary;
-                let timing = null; // null = אירוע של יום שלם
-                if (dailyShiftOfficers.includes(targetOfficer) && clean && !isVacation(clean) && !clean.includes('מחלה')) {
-                    timing = { start: '070000', end: '160000', endDayOffset: 0 };
-                    summary = `משמרת יומית (${clean})`;
-                } else if (SHIFT_TIMES[clean]) {
-                    const t = SHIFT_TIMES[clean];
-                    summary = t.label;
-                    if (t.endDayOffset) {
-                        // משמרת שנגמרת למחרת (אבג, בג, ג) — אירוע של יום שלם ביום המשמרת בלבד,
-                        // כדי שלא תופיע ביומן על יומיים. השעות כתובות בכותרת.
-                        const hhmm = x => `${x.slice(0, 2)}:${x.slice(2, 4)}`;
-                        summary += ` ${hhmm(t.start)}-${hhmm(t.end)} למחרת`;
-                    } else {
-                        timing = t;
-                    }
-                } else if (isVacation(clean)) {
-                    summary = 'יום חופשה';
-                } else if (clean) {
-                    summary = clean;
-                } else {
-                    summary = 'חוקר תורן';
-                }
-
-                const extras = [];
-                if (hasCar) extras.push('רכב 🚗');
-                if (hasHToran && clean) extras.push('חוקר תורן');
-                if (extras.length > 0) summary += ` (${extras.join(', ')})`;
-                summary += ' - פיקוח טכנולוגי';
-
-                const lines = [
-                    'BEGIN:VEVENT',
-                    `UID:${dayStr}-${encodeURIComponent(targetOfficer)}@work-schedule`,
-                    `DTSTAMP:${dtStamp}`,
-                    `SUMMARY:${icsEscape(summary)}`
-                ];
-                if (timing) {
-                    lines.push(`DTSTART:${dayStr}T${timing.start}`);
-                    lines.push(`DTEND:${timing.endDayOffset ? nextDayStr : dayStr}T${timing.end}`);
-                } else {
-                    lines.push(`DTSTART;VALUE=DATE:${dayStr}`);
-                    lines.push(`DTEND;VALUE=DATE:${nextDayStr}`);
-                }
-                lines.push(`DESCRIPTION:${icsEscape(`סידור עבודה פיקוח טכנולוגי - ${targetOfficer}`)}`);
-                lines.push('END:VEVENT');
-                events.push(lines.join('\r\n'));
-            });
+            const events = collectShiftsInRange(officer, from, to)
+                .map(it => buildCalendarEvent(officer, it.date, it.value, dtStamp))
+                .filter(Boolean);
 
             if (events.length === 0) {
-                alert(`אין משמרות מתוכננות עבור ${targetOfficer} בשבוע זה.`);
+                alert(`אין משמרות עבור ${officer} ב${label}.`);
                 return;
             }
 
@@ -2272,11 +2359,12 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `משמרות_${targetOfficer}_שבוע_${weekData.dates[0]}_${weekData.dates[6]}.ics`;
+            a.download = `משמרות_${officer}_${formatDDMMYYYY(from)}_${formatDDMMYYYY(to)}.ics`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             setTimeout(() => URL.revokeObjectURL(url), 1000);
+            closeCalendarExportModal();
         }
 
         function openRequestModal() { document.getElementById('request-modal').classList.remove('hidden'); }
@@ -3403,61 +3491,72 @@
 
         const MONTH_NAMES = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
+        function shiftChipClass(clean, officer) {
+            const rule = SHIFT_COLOR_RULES.find(r => r.match(clean, officer));
+            return rule ? rule.cls : SHIFT_COLOR_OTHER;
+        }
+
+        const DAY_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+        const MONTH_MAX_CHIPS = 4;
+
+        // תצוגה חודשית בסגנון לוח שנה: 7 עמודות, 6 שבועות, כולל ימים מהחודש הקודם/הבא (בהיר)
         function renderMonthView() {
             const box = document.getElementById('month-view-box');
             if (!box) return;
             if (!monthViewDate) { const n = new Date(); monthViewDate = new Date(n.getFullYear(), n.getMonth(), 1); }
             const y = monthViewDate.getFullYear(), m = monthViewDate.getMonth();
-            const daysInMonth = new Date(y, m + 1, 0).getDate();
-            const firstDow = new Date(y, m, 1).getDay();
             const me = getMyOfficer();
             const onlyMine = monthOnlyMine && me;
             const todayStr = getTodayFormatted();
+            const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
+            const lastOfMonth = new Date(y, m + 1, 0);
+            const weeks = Math.ceil((new Date(y, m, 1).getDay() + lastOfMonth.getDate()) / 7);
             let myCount = 0;
             const cells = [];
-            for (let i = 0; i < firstDow; i++) cells.push('<div class="hidden sm:block"></div>');
-            for (let dd = 1; dd <= daysInMonth; dd++) {
-                const date = new Date(y, m, dd);
+            for (let i = 0; i < weeks * 7; i++) {
+                const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+                const inMonth = date.getMonth() === m;
                 const str = formatDDMMYYYY(date);
                 const entries = officers.map(o => ({ o, v: getShiftOnDate(o, date) })).filter(e => e.v);
                 const myVal = me ? getShiftOnDate(me, date) : '';
-                const iWork = me && isWorkingValue(myVal);
-                if (iWork) myCount++;
-                const shown = onlyMine ? entries.filter(e => e.o === me) : entries;
+                const iWork = !!me && isWorkingValue(myVal);
+                if (iWork && inMonth) myCount++;
+                let shown = onlyMine ? entries.filter(e => e.o === me) : entries;
+                // שלי קודם, אחר כך מי שעובד, ובסוף היעדרויות
+                shown = shown.slice().sort((p, q) => (q.o === me) - (p.o === me) || isWorkingValue(q.v) - isWorkingValue(p.v));
                 const hInfo = getHolidayInfoForDate(str);
-                const chips = shown.map(e => {
+                const isToday = str === todayStr;
+                const chips = shown.slice(0, MONTH_MAX_CHIPS).map(e => {
                     const { clean, hasCar, hasHToran } = parseShift(e.v);
                     const mine = e.o === me;
-                    const work = isWorkingValue(e.v);
-                    const label = `${escapeHtml(e.o)}: ${escapeHtml(clean || '')}${hasHToran ? ' (תורן)' : ''}${hasCar ? ' 🚗' : ''}`;
-                    return `<div class="truncate rounded px-1 ${mine ? 'bg-amber-400 text-slate-950 font-black' : (work ? 'text-slate-700' : 'text-slate-400 line-through decoration-1')}" title="${label}">${label}</div>`;
+                    const full = `${e.o}: ${clean || ''}${hasHToran ? ' (חוקר תורן)' : ''}${hasCar ? ' 🚗' : ''}`;
+                    return `<div class="truncate rounded px-1 leading-4 font-bold ${clean ? shiftChipClass(clean, e.o) : 'bg-indigo-100 text-indigo-900'} ${mine ? 'ring-2 ring-amber-500' : ''}" title="${escapeHtml(full)}">${escapeHtml(e.o)} ${escapeHtml(clean || 'תורן')}${hasHToran && clean ? ' ·ת' : ''}</div>`;
                 }).join('');
-                cells.push(`<button onclick="openDayFromMonth(${y}, ${m}, ${dd})" class="flex flex-col justify-start text-right min-h-[96px] p-1.5 rounded-xl border transition hover:shadow ${iWork ? 'border-amber-500 ring-2 ring-amber-400 bg-amber-50' : 'border-slate-200 bg-white'} ${str === todayStr ? 'outline outline-2 outline-blue-500' : ''}" aria-label="${dayNames[date.getDay()]} ${str}${iWork ? ', אתה עובד' : ''}">
-                    <div class="w-full flex items-center justify-between mb-1">
-                        <span class="text-sm ${iWork ? 'font-black text-amber-800' : 'font-extrabold text-slate-700'}">${dd}${iWork ? ' ★' : ''}</span>
-                        <span class="sm:hidden text-[10px] text-slate-500">${dayNames[date.getDay()]}</span>
-                    </div>
-                    ${hInfo ? `<div class="text-[10px] bg-amber-300 text-slate-950 rounded px-1 mb-0.5 truncate">✡️ ${escapeHtml(hInfo.name)}</div>` : ''}
-                    <div class="w-full space-y-0.5 text-[10px] leading-tight">${chips}</div>
+                const more = shown.length > MONTH_MAX_CHIPS ? `<div class="text-[10px] font-bold text-slate-500 px-1">+${shown.length - MONTH_MAX_CHIPS}<span class="hidden sm:inline"> נוספים</span></div>` : '';
+                const numCls = isToday ? 'bg-blue-600 text-white' : (iWork ? 'bg-amber-400 text-slate-950' : (inMonth ? 'text-slate-800' : 'text-slate-400'));
+                cells.push(`<button onclick="openDayFromMonth(${date.getFullYear()}, ${date.getMonth()}, ${date.getDate()})" class="flex flex-col items-stretch min-h-[104px] sm:min-h-[124px] p-0.5 sm:p-1 border-b border-l border-slate-200 text-right transition hover:bg-slate-50 ${iWork ? 'bg-amber-50' : 'bg-white'} ${inMonth ? '' : 'opacity-45'}" aria-label="${dayNames[date.getDay()]} ${str}${iWork ? ', אתה עובד' : ''}${hInfo ? ', ' + escapeHtml(hInfo.name) : ''}">
+                    <div class="flex justify-center mb-0.5"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold ${numCls}">${date.getDate() === 1 && !inMonth ? `${date.getDate()}/${date.getMonth() + 1}` : date.getDate()}</span></div>
+                    ${hInfo ? `<div class="truncate text-[9px] sm:text-[10px] bg-amber-300 text-slate-950 rounded px-1 mb-0.5 font-bold">${escapeHtml(hInfo.name)}</div>` : ''}
+                    <div class="space-y-0.5 text-[9px] sm:text-[11px]">${chips}${more}</div>
                 </button>`);
             }
             box.innerHTML = `
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div class="flex items-center gap-2">
+                        <button onclick="changeMonth(0)" class="px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-extrabold">היום</button>
                         ${navBtn('changeMonth(-1)', 'fa-chevron-right', 'חודש קודם')}
-                        <div class="text-center min-w-[170px] bg-gradient-to-r from-police-navy to-blue-900 text-white px-4 py-2 rounded-2xl shadow-md border-2 border-amber-400/60">
-                            <span class="font-black text-base">${MONTH_NAMES[m]} ${y}</span>
-                        </div>
                         ${navBtn('changeMonth(1)', 'fa-chevron-left', 'חודש הבא')}
-                        <button onclick="changeMonth(0)" class="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-police-navy border border-blue-200 rounded-xl text-xs font-extrabold">החודש</button>
+                        <h2 class="text-lg sm:text-xl font-black text-police-navy mr-1">${MONTH_NAMES[m]} ${y}</h2>
                     </div>
                     ${me ? `<div class="flex items-center gap-2 text-xs font-bold">
                         <span class="bg-amber-400 text-slate-950 px-2 py-1 rounded-lg font-black">★ ${escapeHtml(me)}: ${myCount} ימי עבודה</span>
                         <button onclick="toggleMonthOnlyMine()" aria-pressed="${monthOnlyMine}" class="px-3 py-1.5 rounded-lg border ${monthOnlyMine ? 'bg-police-navy text-white border-police-navy' : 'bg-white text-slate-700 border-slate-300'}">${monthOnlyMine ? 'הצג את כולם' : 'רק אני'}</button>
                     </div>` : '<span class="text-xs text-slate-500 font-bold">בחר את שמך ב"הבלט שוטר" ו"שמור קבוע" כדי לראות את הימים שלך מודגשים</span>'}
                 </div>
-                <div class="hidden sm:grid grid-cols-7 gap-1.5 mb-1.5 text-center text-xs font-extrabold text-slate-500">${dayNames.map(n => `<div>${n}</div>`).join('')}</div>
-                <div class="grid grid-cols-2 sm:grid-cols-7 gap-1.5">${cells.join('')}</div>
+                <div class="rounded-xl overflow-hidden border-t border-r border-slate-200">
+                    <div class="grid grid-cols-7 bg-slate-50 text-center text-[11px] sm:text-xs font-extrabold text-slate-500">${dayNames.map((n, i) => `<div class="py-1.5 border-b border-l border-slate-200"><span class="sm:hidden">${DAY_SHORT[i]}</span><span class="hidden sm:inline">${n}</span></div>`).join('')}</div>
+                    <div class="grid grid-cols-7">${cells.join('')}</div>
+                </div>
                 <p class="mt-2 text-[11px] text-slate-500">לחיצה על יום פותחת אותו בתצוגה היומית.</p>`;
         }
 
@@ -3525,11 +3624,11 @@
             if (user && isAdminUser && user.email) {
                 try { isAccessLogOwner = (await sha256Hex(user.email.trim().toLowerCase())) === ACCESS_LOG_OWNER_HASH; } catch (e) {}
             }
-            if (btn) btn.classList.toggle('hidden', !(isAccessLogOwner && currentUser === user));
+            if (btn) btn.classList.toggle('hidden', !(isAccessLogOwner && isAdmin && currentUser === user));
         }
 
         function openAccessLogModal() {
-            if (!isAccessLogOwner) return;
+            if (!isAccessLogOwner || !isAdmin) return;
             document.getElementById('access-log-modal').classList.remove('hidden');
             loadAccessLog();
         }
