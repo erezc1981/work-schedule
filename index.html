@@ -218,7 +218,7 @@
                     </button>
                     <button onclick="openAccessLogModal()" id="access-log-btn" class="hidden bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
                         <i class="fa-solid fa-clock-rotate-left text-xs"></i>
-                        <span>יומן כניסות</span>
+                        <span>יומן כניסות ושינויים</span>
                     </button>
                     <button onclick="toggleTheme()" id="theme-toggle-btn" aria-pressed="false" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 text-[11px] sm:text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg shadow transition flex items-center gap-1.5">
                         <i id="theme-icon" class="fa-solid fa-moon text-xs"></i>
@@ -678,19 +678,23 @@
             <div class="bg-police-navy text-white p-4 flex justify-between items-center">
                 <h3 id="access-log-title" class="font-bold text-base flex items-center gap-2">
                     <i class="fa-solid fa-clock-rotate-left text-amber-400"></i>
-                    <span>יומן כניסות</span>
+                    <span>יומן כניסות ושינויים</span>
                 </h3>
                 <button onclick="closeAccessLogModal()" aria-label="סגור חלון" class="text-white hover:text-amber-400 text-lg p-1">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="p-4 overflow-y-auto flex-grow space-y-3 text-xs font-bold">
+                <div class="flex bg-slate-100 p-1 rounded-xl w-fit" role="tablist" aria-label="סוג היומן">
+                    <button id="log-tab-logins" role="tab" onclick="setAccessLogTab('logins')" class="py-2 px-3 rounded-lg bg-white shadow-sm text-police-navy">כניסות</button>
+                    <button id="log-tab-changes" role="tab" onclick="setAccessLogTab('changes')" class="py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900">שינויים בסידור</button>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <input type="search" id="access-log-search" oninput="renderAccessLog()" placeholder="סינון לפי שם או מייל..." aria-label="סינון יומן הכניסות" class="flex-grow min-w-[160px] p-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
-                    <label class="flex items-center gap-1.5 text-slate-600"><input type="checkbox" id="access-log-hide-me" onchange="renderAccessLog()" checked> בלי הכניסות שלי</label>
+                    <input type="search" id="access-log-search" oninput="renderAccessLog()" placeholder="סינון לפי שם, מייל או פרטים..." aria-label="סינון היומן" class="flex-grow min-w-[160px] p-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                    <label class="flex items-center gap-1.5 text-slate-600"><input type="checkbox" id="access-log-hide-me" onchange="renderAccessLog()" checked> בלי הפעולות שלי</label>
                     <button onclick="loadAccessLog()" class="py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"><i class="fa-solid fa-rotate"></i> רענון</button>
                 </div>
-                <p class="text-slate-500 font-normal">כל כניסה לאתר של משתמש מחובר נרשמת כאן (לכל היותר פעם ב-20 דקות מאותו מכשיר). נשמרים 180 יום. רק אתה רואה את היומן.</p>
+                <p id="access-log-explain" class="text-slate-500 font-normal">כל כניסה לאתר של משתמש מחובר נרשמת כאן (לכל היותר פעם ב-20 דקות מאותו מכשיר). נשמרים 180 יום. רק אתה רואה את היומן.</p>
                 <div id="access-log-status" class="text-slate-500 font-normal"></div>
                 <div id="access-log-list"></div>
             </div>
@@ -1661,23 +1665,25 @@
             const sel = document.getElementById(`link-${uid}`);
             const officer = sel ? sel.value : '-';
             // מנהל לא צריך אישור צפייה — רק שיוך לשם (או הסרת השיוך)
+            const who = userLabel(uid);
             if (adminsData[uid] === true && officer === '-') {
-                writePath(`viewers/${uid}`, null);
+                writePath(`viewers/${uid}`, null).then(ok => { if (ok) logChange('שיוך משתמש', `${who}: הוסר השיוך`); });
                 return;
             }
-            writePath(`viewers/${uid}`, officer || '-');
+            writePath(`viewers/${uid}`, officer || '-').then(ok => { if (ok) logChange('אישור משתמש', `${who}${officer && officer !== '-' ? ' ← ' + officer : ''}`); });
         }
 
         function revokeUser(uid) {
             const u = usersData[uid] || {};
             if (!confirm(`לבטל את הגישה של ${u.name || u.email || 'המשתמש'}?\nאם הצפייה נעולה, הוא לא יוכל לראות את הסידור יותר.`)) return;
-            writePath(`viewers/${uid}`, null);
+            writePath(`viewers/${uid}`, null).then(ok => { if (ok) logChange('ביטול גישה', userLabel(uid)); });
         }
 
         function rejectUser(uid) {
             const u = usersData[uid] || {};
             if (!confirm(`להסיר את הבקשה של ${u.name || u.email || 'המשתמש'} מהרשימה?\n(אם ייכנס שוב, הבקשה תופיע מחדש.)`)) return;
-            writePath(`users/${uid}`, null);
+            const who = userLabel(uid);
+            writePath(`users/${uid}`, null).then(ok => { if (ok) logChange('הסרת בקשה', who); });
         }
 
         function setRequireLogin(value) {
@@ -1689,7 +1695,7 @@
             } else if (!confirm('לפתוח את הסידור שוב לכל מי שיש לו את הקישור?')) {
                 return;
             }
-            writePath('settings/require_login', value).then(ok => { if (ok) renderUsersModal(); });
+            writePath('settings/require_login', value).then(ok => { if (ok) { logChange(value ? 'נעילת הסידור' : 'פתיחת הסידור', value ? 'רק משתמשים מאושרים' : 'לכל מי שיש קישור'); renderUsersModal(); } });
         }
 
         function getHolidayInfoForDate(dateStrDDMMYYYY) {
@@ -1966,10 +1972,13 @@
             const week = scheduleData[currentWeekIndex];
             if (!week || !officers.includes(officer)) return;
             if (!week.shifts[officer]) week.shifts[officer] = ['', '', '', '', '', '', ''];
+            const oldVal = week.shifts[officer][dayIndex] || '';
             week.shifts[officer][dayIndex] = val;
             const idx = currentWeekIndex;
             if (!isAdmin) { alert('אין הרשאת עריכה. היכנס כמנהל.'); return; }
-            materializeWeeksUpTo(idx).then(() => writePath(`${SCHEDULE_PATH}/${idx}/shifts/${officer}/${dayIndex}`, val));
+            const dateStr = (week.dates && week.dates[dayIndex]) || '';
+            materializeWeeksUpTo(idx).then(() => writePath(`${SCHEDULE_PATH}/${idx}/shifts/${officer}/${dayIndex}`, val))
+                .then(ok => { if (ok && oldVal !== val) logChange('שינוי משמרת', `${officer} · יום ${dayNames[dayIndex]} ${dateStr}: ${oldVal || 'ריק'} ← ${val || 'ריק'}`); });
         }
 
         function toggleCarIcon(officerIdx, dayIndex) {
@@ -2069,11 +2078,13 @@
             week.notes = document.getElementById('general-notes').value;
             const idx = currentWeekIndex;
             if (!isAdmin) { alert('אין הרשאת עריכה. היכנס כמנהל.'); return; }
-            materializeWeeksUpTo(idx).then(() => writePath(`${SCHEDULE_PATH}/${idx}/notes`, week.notes));
+            const notesText = week.notes;
+            materializeWeeksUpTo(idx).then(() => writePath(`${SCHEDULE_PATH}/${idx}/notes`, notesText))
+                .then(ok => { if (ok) logChange('עדכון הודעות שבוע', `${week.dates ? week.dates[0] + ' - ' + week.dates[6] : ''}: ${notesText ? notesText.replace(/\s+/g, ' ').slice(0, 300) : '(נמחקו)'}`); });
         }
 
         function saveHolidays() {
-            writePath(HOLIDAYS_PATH, holidaysData);
+            writePath(HOLIDAYS_PATH, holidaysData).then(ok => { if (ok) logChange('עדכון לוח חגים', `${holidaysData.length} חגים ברשימה`); });
         }
 
         function filterOfficer() {
@@ -2788,7 +2799,7 @@
             const list = officersDraft.map(o => ({ name: o.name, daily: !!o.daily, color: o.color }));
             const renames = officersDraft.filter(o => o.origName && o.origName !== o.name).map(o => ({ from: o.origName, to: o.name }));
             if (renames.length === 0) {
-                writePath(OFFICERS_PATH, list).then(ok => { if (ok) closeOfficersModal(); });
+                writePath(OFFICERS_PATH, list).then(ok => { if (ok) { logChange('עדכון רשימת שוטרים', list.map(o => o.name).join(', ')); closeOfficersModal(); } });
                 return;
             }
             const desc = renames.map(r => `"${r.from}" ← "${r.to}"`).join('\n');
@@ -2819,6 +2830,7 @@
             });
             return database.ref().update(updates)
                 .then(() => {
+                    logChange('שינוי שם שוטר', renames.map(r => `${r.from} ← ${r.to}`).join(', '));
                     scheduleData.forEach(w => {
                         if (!w || !w.shifts) return;
                         const old = {};
@@ -3245,6 +3257,8 @@
             materializeWeeksUpTo(maxIdx)
                 .then(() => database.ref().update(updates))
                 .then(() => {
+                    const ds = todo.map(a => ddmmyyyyToDate(scheduleData[a.weekIdx].dates[a.dayIdx])).sort((x, y) => x - y);
+                    logChange('מילוי אוטומטי', `${todo.length} שיבוצים, ${formatDDMMYYYY(ds[0])} - ${formatDDMMYYYY(ds[ds.length - 1])}`);
                     todo.forEach(a => {
                         const w = scheduleData[a.weekIdx];
                         if (!w.shifts) w.shifts = {};
@@ -3349,6 +3363,7 @@
             btn.disabled = true;
             database.ref().update(updates)
                 .then(() => {
+                    logChange('ניקוי שיבוצים', `${cells.length} שיבוצים נמחקו, ${fmt(clearPlan.from)} - ${fmt(clearPlan.to)}`);
                     cells.forEach(c => {
                         const w = scheduleData[c.weekIdx];
                         if (w && w.shifts && w.shifts[c.officer]) w.shifts[c.officer][c.dayIdx] = '';
@@ -3655,6 +3670,23 @@
                     database.ref().update(upd).catch(err => console.warn('Access log prune failed', err));
                 }
                 accessLogEntries = list.filter(e => (e.at || 0) >= cutoff);
+                try {
+                    const csnap = await database.ref(CHANGE_LOG_PATH).orderByChild('at').limitToLast(2000).once('value');
+                    const clist = [];
+                    csnap.forEach(ch => { clist.push({ id: ch.key, ...ch.val() }); });
+                    clist.sort((a, b) => (b.at || 0) - (a.at || 0));
+                    const cold = clist.filter(e => (e.at || 0) < cutoff);
+                    if (cold.length) {
+                        const upd = {};
+                        cold.forEach(e => { upd[`${CHANGE_LOG_PATH}/${e.id}`] = null; });
+                        database.ref().update(upd).catch(err => console.warn('Change log prune failed', err));
+                    }
+                    changeLogEntries = clist.filter(e => (e.at || 0) >= cutoff);
+                } catch (err) {
+                    console.warn('Change log read failed', err);
+                    changeLogEntries = [];
+                    if (accessLogTab === 'changes') throw err;
+                }
                 status.textContent = '';
                 renderAccessLog();
             } catch (err) {
@@ -3665,6 +3697,43 @@
                     ? 'אין הרשאה לקרוא את היומן. צריך לפרסם את כללי האבטחה המעודכנים (database.rules.json) ב-Firebase.'
                     : 'טעינת היומן נכשלה: ' + (err.message || err);
             }
+        }
+
+        // ---------- יומן שינויים: מי שינה מה ומתי (נקרא רק ע"י בעל היומן) ----------
+        const CHANGE_LOG_PATH = 'change_log';
+        let changeLogEntries = [];
+        let accessLogTab = 'logins';
+
+        function userLabel(uid) {
+            const u = (usersData && usersData[uid]) || {};
+            return String(u.name || u.email || uid).slice(0, 60);
+        }
+
+        function logChange(action, details) {
+            if (!currentUser || !isAdmin) return;
+            database.ref(CHANGE_LOG_PATH).push({
+                uid: currentUser.uid,
+                email: (currentUser.email || '').slice(0, 100),
+                name: (currentUser.displayName || '').slice(0, 60),
+                action: String(action).slice(0, 60),
+                details: String(details || '').slice(0, 500),
+                at: firebase.database.ServerValue.TIMESTAMP
+            }).catch(err => console.warn('Change log write failed', err));
+        }
+
+        function setAccessLogTab(tab) {
+            accessLogTab = tab;
+            ['logins', 'changes'].forEach(t => {
+                const b = document.getElementById(`log-tab-${t}`);
+                if (b) {
+                    b.className = `py-2 px-3 rounded-lg ${t === tab ? 'bg-white shadow-sm text-police-navy' : 'text-slate-600 hover:text-slate-900'}`;
+                    b.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+                }
+            });
+            document.getElementById('access-log-explain').textContent = tab === 'logins'
+                ? 'כל כניסה לאתר של משתמש מחובר נרשמת כאן (לכל היותר פעם ב-20 דקות מאותו מכשיר). נשמרים 180 יום. רק אתה רואה את היומן.'
+                : 'כל שינוי שמנהל שומר בסידור: משמרות, הודעות, חגים, שוטרים, מילוי וניקוי, ואישור משתמשים. נשמרים 180 יום. רק אתה רואה את היומן.';
+            renderAccessLog();
         }
 
         function formatDateTime(ms) {
@@ -3683,6 +3752,24 @@
                 if (!q) return true;
                 return [e.name, e.email, linkedName(e.uid)].some(x => String(x || '').toLowerCase().includes(q));
             });
+            if (accessLogTab === 'changes') {
+                const crows = changeLogEntries.filter(e => {
+                    if (hideMe && currentUser && e.uid === currentUser.uid) return false;
+                    if (!q) return true;
+                    return [e.name, e.email, linkedName(e.uid), e.action, e.details].some(x => String(x || '').toLowerCase().includes(q));
+                });
+                if (!crows.length) { listEl.innerHTML = '<p class="text-slate-400 font-normal">אין שינויים להצגה.</p>'; return; }
+                listEl.innerHTML = `<p class="text-slate-500 font-normal mb-2">${crows.length} שינויים</p>
+                    <div class="overflow-x-auto"><table class="w-full text-right text-xs">
+                    <thead><tr class="text-slate-500 border-b border-slate-200"><th class="p-1.5">תאריך ושעה</th><th class="p-1.5">מי</th><th class="p-1.5">פעולה</th><th class="p-1.5">פרטים</th></tr></thead>
+                    <tbody>${crows.map(e => `<tr class="border-b border-slate-100 align-top">
+                        <td class="p-1.5 whitespace-nowrap" dir="ltr" style="text-align:right">${e.at ? formatDateTime(e.at) : '-'}</td>
+                        <td class="p-1.5 font-extrabold whitespace-nowrap">${escapeHtml(linkedName(e.uid) || e.name || e.email || '-')}</td>
+                        <td class="p-1.5 whitespace-nowrap">${escapeHtml(e.action || '')}</td>
+                        <td class="p-1.5 font-normal">${escapeHtml(e.details || '')}</td>
+                    </tr>`).join('')}</tbody></table></div>`;
+                return;
+            }
             if (!rows.length) { listEl.innerHTML = '<p class="text-slate-400 font-normal">אין כניסות להצגה.</p>'; return; }
             listEl.innerHTML = `<p class="text-slate-500 font-normal mb-2">${rows.length} כניסות</p>
                 <div class="overflow-x-auto"><table class="w-full text-right text-xs">

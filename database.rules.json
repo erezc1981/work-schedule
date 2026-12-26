@@ -93,6 +93,22 @@
       }
     },
 
+    "change_log": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('log_owner').val() === auth.uid",
+      ".indexOn": ["at"],
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid && root.child('admins').child(auth.uid).val() === true) || (!newData.exists() && root.child('log_owner').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['uid', 'at', 'action'])",
+        "uid": { ".validate": "newData.val() === auth.uid" },
+        "email": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "action": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "details": { ".validate": "newData.isString() && newData.val().length <= 500" },
+        "at": { ".validate": "newData.isNumber() && newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+
     "police_officers": {
       ".read": "root.child('settings').child('require_login').val() !== true || (auth != null && (root.child('viewers').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))",
       ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
