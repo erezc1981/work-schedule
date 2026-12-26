@@ -1,3 +1,38 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ---------- מצב לילה ---------- */
+@media screen {
+  html.dark { color-scheme: dark; }
+  html.dark body { background-color: #0b1220; color: #e2e8f0; }
+  html.dark .bg-white { background-color: #111a2e; }
+  html.dark .bg-slate-50 { background-color: #0f1729; }
+  html.dark .bg-slate-100 { background-color: #1a2540; }
+  html.dark .bg-slate-200 { background-color: #23304f; }
+  html.dark .bg-blue-50 { background-color: #13234a; }
+  html.dark .bg-amber-50 { background-color: #2a2210; }
+  html.dark .bg-rose-50 { background-color: #2c1219; }
+  html.dark .hover\:bg-slate-100:hover, html.dark .hover\:bg-slate-200:hover { background-color: #2a3858; }
+  html.dark .hover\:bg-blue-100:hover { background-color: #1a2f5e; }
+  html.dark .text-slate-900, html.dark .text-slate-800 { color: #e5e7eb; }
+  html.dark .text-slate-700 { color: #d1d5db; }
+  html.dark .text-slate-600, html.dark .text-slate-500 { color: #9aa8bf; }
+  html.dark .text-police-navy { color: #9cc3ff; }
+  html.dark .text-blue-900, html.dark .text-blue-800 { color: #bfdbfe; }
+  html.dark .text-amber-700, html.dark .text-amber-800 { color: #fbbf24; }
+  html.dark .border-slate-100, html.dark .border-slate-200, html.dark .border-slate-300 { border-color: #263552; }
+  html.dark .border-blue-200 { border-color: #1e3a8a; }
+  html.dark input:not([type=checkbox]), html.dark select, html.dark textarea { background-color: #0f1729; color: #e5e7eb; border-color: #334155; }
+  html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b; }
+  /* שורות הטבלה: מכהים את צבע הרקע של השורה בלי לגעת בתגיות המשמרת */
+  html.dark td.sched-body-cell { box-shadow: inset 0 0 0 999px rgba(2, 6, 23, 0.62); border-color: #1f2a44; }
+  html.dark td.sched-body-cell.my-work-cell { box-shadow: inset 0 0 0 999px rgba(2, 6, 23, 0.45), inset 0 0 0 3px #f59e0b; }
+  html.dark .today-col-cell { background-color: rgba(245, 158, 11, 0.10); }
+  html.dark .my-work-cell .rounded-lg { outline-color: #fde68a; }
+  html.dark #notes-card.bg-amber-50 { background-color: #2a2210; }
+  html.dark footer { background-color: #0b1220; }
+}
+@media screen {
+  html.dark .bg-slate-900 { box-shadow: 0 0 0 1px #64748b; }
+}
